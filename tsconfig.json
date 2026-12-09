@@ -1,0 +1,22 @@
+{
+  // Type checking only: Node runs the .ts files itself by stripping the types, so nothing is emitted.
+  // The options marked (Node) are the ones the Node.js docs recommend for that way of running TypeScript:
+  // https://nodejs.org/api/typescript.html
+  // When browser code arrives in src/site/, give it its own tsconfig with the "DOM" lib, so that
+  // src/core/ and src/render/ cannot touch the DOM by accident.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "types": ["node"],
+    "module": "nodenext", // (Node)
+    "moduleResolution": "nodenext",
+    "rewriteRelativeImportExtensions": true, // (Node) lets sources import "./file.ts"
+    "erasableSyntaxOnly": true, // (Node) forbids syntax that type stripping cannot remove, such as enums
+    "verbatimModuleSyntax": true, // (Node) type-only imports must say `import type`
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test"]
+}
