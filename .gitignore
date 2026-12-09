@@ -8,6 +8,9 @@
 # Private working notes (kept local on purpose)
 BRIEF.md
 
+# Claude Code project instructions: kept local for now (remove this line to share them)
+CLAUDE.md
+
 # Throwaway experiments (prototype, saved API responses): local only
 spikes/
 
