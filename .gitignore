@@ -1,0 +1,25 @@
+# Secrets and local state
+.env
+.venv/
+.idea/
+*.local.md
+.claude/settings.local.json
+
+# Private working notes (kept local on purpose)
+BRIEF.md
+
+# Throwaway experiments (prototype, saved API responses): local only
+spikes/
+
+# Node and build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Downloaded or generated data, never committed
+data/
+*.local.json
+
+# Python
+__pycache__/
+*.pyc

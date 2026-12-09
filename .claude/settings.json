@@ -1,0 +1,52 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)"
+    ],
+    "ask": [
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git init)",
+      "Bash(git init *)",
+      "Bash(git remote add *)",
+      "Bash(git remote set-url *)",
+      "Bash(git remote remove *)",
+      "Bash(git tag *)",
+      "Bash(git reset *)",
+      "Bash(git restore *)",
+      "Bash(git checkout -- *)",
+      "Bash(rm *)",
+      "Bash(rmdir *)",
+      "Bash(git -C * add*)",
+      "Bash(git -C * commit*)",
+      "Bash(git -C * init*)",
+      "Bash(git -C * remote add*)",
+      "Bash(git -C * remote set-url*)",
+      "Bash(git -C * remote remove*)",
+      "Bash(git -C * tag*)",
+      "Bash(git -C * reset*)",
+      "Bash(git -C * restore*)",
+      "Bash(git -C * checkout --*)",
+      "PowerShell(Remove-Item *)"
+    ],
+    "deny": [
+      "Bash(git push *)",
+      "Bash(git clean *)",
+      "Bash(git reset --hard *)",
+      "Bash(mv *)",
+      "Bash(git -C * push*)",
+      "Bash(git -C * clean*)",
+      "Bash(git -C * reset --hard*)",
+      "Bash(git -c * push*)",
+      "Bash(git -c * clean*)",
+      "Bash(git -c * reset --hard*)",
+      "Bash(git --git-dir=* push*)",
+      "Bash(git --git-dir=* clean*)",
+      "Bash(git --git-dir=* reset --hard*)",
+      "PowerShell(Move-Item *)"
+    ]
+  }
+}

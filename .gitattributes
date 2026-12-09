@@ -1,0 +1,3 @@
+# Keep LF on every platform. The Makefile and scripts run under Git Bash / sh, and a Windows
+# checkout with core.autocrlf=true would otherwise turn them into CRLF and break the recipes.
+* text=auto eol=lf
