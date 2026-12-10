@@ -74,3 +74,27 @@ export function estimateLanguages(
   const languages = [...byName.values()].sort((a, b) => b.commits - a.commits);
   return [...languages, other];
 }
+
+export interface LanguageSlice {
+  name: string;
+  color: string;
+  /** Share of the estimated commits that have a language, 0..1. The shares of all slices add up to 1. */
+  share: number;
+}
+
+export const OTHER_LANGUAGES_NAME = "Other";
+
+/**
+ * The languages as pie slices. The `other` entry (activity without language data) is left out: it is not a
+ * language. The `max` biggest languages get their own slice; whatever is left is summed into one
+ * "Other" slice. Empty when there is no language data.
+ */
+export function languageSlices(languages: LanguageUsage[], max: number): LanguageSlice[] {
+  const real = languages.filter((l) => !l.other && l.commits > 0).sort((a, b) => b.commits - a.commits);
+  const total = real.reduce((sum, l) => sum + l.commits, 0);
+  if (total <= 0) return [];
+  const slices = real.slice(0, max).map((l) => ({ name: l.name, color: l.color, share: l.commits / total }));
+  const rest = real.slice(max).reduce((sum, l) => sum + l.commits, 0);
+  if (rest > 0) slices.push({ name: OTHER_LANGUAGES_NAME, color: OTHER_COLOR, share: rest / total });
+  return slices;
+}

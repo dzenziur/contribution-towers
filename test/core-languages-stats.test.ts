@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { DayCount, RepositoryActivity, YearTotals } from "../src/core/data.ts";
-import { estimateLanguages, OTHER_COLOR } from "../src/core/languages.ts";
-import { activeDayCount, daysInRange, peakCount, radarAxes, sumTotals } from "../src/core/stats.ts";
+import { estimateLanguages, languageSlices, OTHER_COLOR, type LanguageUsage } from "../src/core/languages.ts";
+import { activeDayCount, bestDay, daysInRange, peakCount, radarAxes, sumTotals } from "../src/core/stats.ts";
 
 function repository(languages: { name: string; size: number; color?: string | null }[], commitDays: DayCount[]): RepositoryActivity {
   return {
@@ -143,5 +143,31 @@ describe("language colors", () => {
   it("replaces a color that is not #rrggbb, because it ends up in markup", () => {
     const repo = repository([{ name: "Odd", size: 1, color: '"><script>' }], [{ date: "2026-06-02", count: 1 }]);
     assert.equal(estimateLanguages([repo], [], RANGE)[0]?.color, OTHER_COLOR);
+  });
+});
+
+describe("languageSlices", () => {
+  const usage = (name: string, commits: number, other = false): LanguageUsage => ({ name, color: "#112233", commits, days: {}, other });
+
+  it("shares add up to one, biggest first, and the rest becomes one Other slice", () => {
+    const slices = languageSlices([usage("A", 1), usage("B", 6), usage("C", 2), usage("D", 1)], 2);
+    assert.deepEqual(slices.map((s) => s.name), ["B", "C", "Other"]);
+    assert.equal(slices.reduce((sum, s) => sum + s.share, 0).toFixed(6), "1.000000");
+    assert.equal(slices[0]?.share, 0.6);
+  });
+
+  it("leaves out activity without language data and returns nothing when only that exists", () => {
+    assert.deepEqual(languageSlices([usage("Other activity", 5, true)], 5), []);
+    assert.equal(languageSlices([usage("A", 1), usage("Other activity", 5, true)], 5).length, 1);
+  });
+});
+
+describe("bestDay", () => {
+  const days: DayCount[] = [{ date: "2026-06-01", count: 2 }, { date: "2026-06-02", count: 5 }, { date: "2026-06-03", count: 5 }, { date: "2026-06-04", count: 0 }];
+
+  it("picks the busiest day, the earliest on a tie, and none when nothing happened", () => {
+    assert.equal(bestDay(days)?.date, "2026-06-02");
+    assert.equal(bestDay([{ date: "2026-06-04", count: 0 }]), null);
+    assert.equal(bestDay([]), null);
   });
 });

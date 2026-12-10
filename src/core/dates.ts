@@ -13,3 +13,20 @@ export function dayNumber(date: string): number {
 export function addDays(date: string, days: number): string {
   return new Date((dayNumber(date) + days) * DAY_MS).toISOString().slice(0, 10);
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "May 9", or "May 9, 2025" with the year. */
+export function formatDate(date: string, withYear: boolean): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${MONTHS[month! - 1]} ${day}${withYear ? `, ${year}` : ""}`;
+}
+
+/**
+ * "May 9 → May 21"; one date for a single day. The years are left out only when both ends fall in `thisYear`,
+ * so a range that reaches into an earlier year stays unambiguous.
+ */
+export function formatDateRange(start: string, end: string, thisYear: number): string {
+  const withYear = !(start.startsWith(`${thisYear}-`) && end.startsWith(`${thisYear}-`));
+  return start === end ? formatDate(start, withYear) : `${formatDate(start, withYear)} → ${formatDate(end, withYear)}`;
+}

@@ -26,6 +26,15 @@ export function activeDayCount(days: DayCount[]): number {
   return days.filter((d) => d.count > 0).length;
 }
 
+/** The busiest day; the earliest one when several tie. Null for no days or no contributions at all. */
+export function bestDay(days: DayCount[]): DayCount | null {
+  let best: DayCount | null = null;
+  for (const d of days) {
+    if (d.count > 0 && (best === null || d.count > best.count || (d.count === best.count && d.date < best.date))) best = d;
+  }
+  return best;
+}
+
 /** The largest number of contributions on one day; 0 for no days. */
 export function peakCount(days: DayCount[]): number {
   return days.reduce((peak, d) => Math.max(peak, d.count), 0);

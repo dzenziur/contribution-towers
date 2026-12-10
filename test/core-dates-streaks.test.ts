@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { DayCount } from "../src/core/data.ts";
-import { addDays, dayNumber } from "../src/core/dates.ts";
+import { addDays, dayNumber, formatDate, formatDateRange } from "../src/core/dates.ts";
 import { streaks } from "../src/core/streaks.ts";
 
 /** Consecutive days starting at `start`, one per count. */
@@ -76,5 +76,18 @@ describe("streaks", () => {
   it("gives a stale data set no current streak", () => {
     const days = run("2026-01-01", [1, 1, 1]);
     assert.equal(streaks(days, "2026-06-10").current.length, 0);
+  });
+});
+
+describe("date formatting", () => {
+  it("leaves the year out only inside the current year", () => {
+    assert.equal(formatDate("2026-05-09", false), "May 9");
+    assert.equal(formatDate("2026-05-09", true), "May 9, 2026");
+    assert.equal(formatDateRange("2026-05-09", "2026-05-21", 2026), "May 9 → May 21");
+    assert.equal(formatDateRange("2025-12-30", "2026-01-02", 2026), "Dec 30, 2025 → Jan 2, 2026");
+  });
+
+  it("shows a single day once", () => {
+    assert.equal(formatDateRange("2026-05-09", "2026-05-09", 2026), "May 9");
   });
 });
