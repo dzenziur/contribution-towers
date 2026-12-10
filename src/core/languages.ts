@@ -5,6 +5,7 @@
 import type { DayCount, RepositoryActivity } from "./data.ts";
 
 export const OTHER_COLOR = "#8b949e";
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export interface LanguageUsage {
   name: string;
@@ -49,7 +50,7 @@ export function estimateLanguages(
         const weight = (day.count * language.size) / listed;
         let usage = byName.get(language.name);
         if (usage === undefined) {
-          usage = { name: language.name, color: language.color ?? OTHER_COLOR, commits: 0, days: {}, other: false };
+          usage = { name: language.name, color: language.color !== null && HEX_COLOR.test(language.color) ? language.color : OTHER_COLOR, commits: 0, days: {}, other: false };
           byName.set(language.name, usage);
         }
         usage.commits += weight;

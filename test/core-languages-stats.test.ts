@@ -138,3 +138,10 @@ describe("radarAxes", () => {
     assert.ok(axes.every((a) => a.scaled === 0));
   });
 });
+
+describe("language colors", () => {
+  it("replaces a color that is not #rrggbb, because it ends up in markup", () => {
+    const repo = repository([{ name: "Odd", size: 1, color: '"><script>' }], [{ date: "2026-06-02", count: 1 }]);
+    assert.equal(estimateLanguages([repo], [], RANGE)[0]?.color, OTHER_COLOR);
+  });
+});
