@@ -1,0 +1,11 @@
+{
+  // The browser code gets the DOM types; the rest of the project does not (see the root tsconfig.json),
+  // so src/core and src/render cannot touch the DOM by accident: they are checked without it.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": []
+  },
+  "include": ["."],
+  "exclude": []
+}
