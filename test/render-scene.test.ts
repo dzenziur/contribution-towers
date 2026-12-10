@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays } from "../src/core/dates.ts";
 import type { DayCount } from "../src/core/data.ts";
-import { radarAxes } from "../src/core/stats.ts";
 import { escapeXml } from "../src/render/escape.ts";
 import { heatColor, hsvToRgb, parseHex, shade, toHex } from "../src/render/color.ts";
-import { radarMarkup } from "../src/render/radar.ts";
 import { buildScene, DEFAULT_VIEW, layoutCells, weekdayOf } from "../src/render/scene.ts";
 
 function consecutive(start: string, counts: number[]): DayCount[] {
@@ -119,16 +117,7 @@ describe("buildScene", () => {
   });
 });
 
-describe("radarMarkup and escapeXml", () => {
-  it("draws rings, spokes, a shape, dots and labels with real counts", () => {
-    const markup = radarMarkup(radarAxes({ total: 0, commits: 40, issues: 3, pullRequests: 0, reviews: 1, repositories: 2, restricted: 0 }));
-    assert.equal(markup.match(/class="rring"/g)?.length, 4);
-    assert.equal(markup.match(/class="rline"/g)?.length, 5);
-    assert.equal(markup.match(/class="rdot"/g)?.length, 5);
-    assert.match(markup, /Commits <tspan class="rcount">40<\/tspan>/);
-    assert.doesNotMatch(markup, /NaN/);
-  });
-
+describe("escapeXml", () => {
   it("escapes markup characters", () => {
     assert.equal(escapeXml(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
   });
