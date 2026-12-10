@@ -4,51 +4,48 @@
 import type { ContributionData } from "../core/data.ts";
 
 const STYLES = `
-:root{--bg:#fff;--fg:#1f2328;--muted:#656d76;--border:#d0d7de;--panel:#f6f8fa;--plate:#eaeef2;--accent:#2da44e;--stage:radial-gradient(ellipse at 50% 40%,#fff 0%,#eef1f5 100%)}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#8b949e;--border:#30363d;--panel:#161b22;--plate:#161b22;--accent:#3fb950;--stage:radial-gradient(ellipse at 50% 40%,#1b2230 0%,#0d1117 100%)}}
+/* The calendar fills the panel; the numbers, the color key and the languages sit in its empty corners (contributions and runs stacked in the upper right, the languages in the lower left, the color key in the lower right). Below 1100px everything stacks. */
+:root{--bg:#fff;--fg:#1f2328;--muted:#656d76;--border:#d0d7de;--panel:#f6f8fa;--plate:#eaeef2;--accent:#168aad;--stage:radial-gradient(ellipse at 50% 40%,#fff 0%,#eef1f5 100%)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#8b949e;--border:#30363d;--panel:#161b22;--plate:#161b22;--accent:#76c893;--stage:radial-gradient(ellipse at 50% 40%,#1b2230 0%,#0d1117 100%)}}
 *{box-sizing:border-box}
 body{margin:0;padding:24px 16px;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-main{max-width:1440px;margin:0 auto}
+main{max-width:1288px;margin:0 auto}
 h1{font-size:22px;margin:0 0 4px}
-h2{font-size:14px;margin:0 0 8px}
+h2{font-size:17px;font-weight:650;margin:0 0 14px}
 p.sub{margin:0 0 16px;color:var(--muted);font-size:14px}
-button{font:inherit;padding:6px 12px;margin:0;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--fg);cursor:pointer}
+button{font:inherit;padding:4px 6px;margin:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--fg);cursor:pointer}
 button:hover{background:rgba(128,128,128,.12)}
-.panel{border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:16px}
-.note{font-size:12px;color:var(--muted);margin:8px 0 0}
-#layout{display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:16px;align-items:start}
-#cards{display:grid;gap:12px}
-.card{border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:14px 12px;text-align:center}
-.card .num{font-size:30px;font-weight:650;line-height:1.1}
-.card .name{font-size:13px;margin-top:4px}
-.card .sub{font-size:12px;color:var(--muted);margin-top:2px}
-#stage{position:relative;padding:0;overflow:hidden;container-type:inline-size;container-name:stage}
-#scene{width:100%;height:auto;display:block;user-select:none;background:var(--stage)}
+.panel{border:1px solid var(--border);border-radius:12px;background:var(--panel)}
+.box{padding:20px 26px;border:1px solid var(--border);border-radius:14px;background:var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+#layout{display:grid;gap:16px}
+#stage,#cards{grid-area:1/1}
+#stage{overflow:hidden}
+#scene{width:100%;height:auto;max-height:875px;display:block;user-select:none;background:var(--stage)}
 .plate{fill:var(--plate);stroke:var(--border);stroke-width:1}
 .mlabel{fill:var(--muted);font-size:11px;pointer-events:none}
-#radarbox{position:absolute;top:12px;right:12px;width:290px;padding:10px 12px}
-#bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--border)}
-#info{flex:1 1 240px;font-size:14px;min-height:1.4em}
-#legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-#legend .ramp{width:120px;height:10px;border-radius:5px}
-@container stage (max-width:820px){#radarbox{position:static;width:auto;margin:12px 16px 0}}
-#radar svg{width:100%;height:auto;display:block}
-.rring{fill:none;stroke:var(--border);stroke-width:1}
-.rline{stroke:var(--border);stroke-width:1}
-.rarea{fill:var(--accent);fill-opacity:.28;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
-.rdot{fill:var(--accent)}
-.rlabel{fill:var(--fg);font-size:12px}
-.rcount{fill:var(--muted)}
-#langs{display:grid;gap:6px}
-button.lang{display:grid;grid-template-columns:14px 1fr auto;gap:4px 10px;align-items:center;text-align:left;width:100%}
+#cards{z-index:1;pointer-events:none;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr auto;gap:8px;padding:20px 24px}
+#contributions{grid-area:1/3;justify-self:end}
+#runs{grid-area:2/3;justify-self:end;align-self:start;margin-top:8px}
+.stats{display:flex;gap:34px}
+.stat .numrow{display:flex;align-items:baseline;gap:8px}
+.stat .big{font-size:48px;font-weight:700;line-height:1.05;color:var(--accent)}
+.stat .unit{font-size:18px;font-weight:600;color:var(--accent)}
+.stat .label{font-size:16px;font-weight:650;margin-top:6px}
+.stat .sub{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap}
+#info{grid-area:3/2;align-self:end;justify-self:center;font-size:14px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+#info:empty{display:none}
+#legend{grid-area:3/3;align-self:end;justify-self:end;display:flex;align-items:center;gap:6px;font-size:15px;color:var(--muted);margin:0 24px 16px 0}
+.steps{display:flex;gap:4px}
+.step{width:16.5px;height:16.5px;border-radius:3px}
+#langpanel{grid-area:3/1;align-self:end;justify-self:start;pointer-events:auto;width:290px;padding:18px 20px}
+#langs{display:grid;grid-template-columns:1fr;gap:2px}
+button.lang{display:grid;grid-template-columns:14px 1fr auto;gap:3px 8px;align-items:center;text-align:left;width:100%;font-size:14px}
 button.lang[aria-pressed="true"]{border-color:var(--fg);background:rgba(128,128,128,.15)}
 .swatch{width:12px;height:12px;border-radius:3px}
-.bar{grid-column:1/-1;height:6px;background:rgba(128,128,128,.2);border-radius:3px;overflow:hidden}
+.bar{grid-column:1/-1;height:4px;background:rgba(128,128,128,.2);border-radius:2px;overflow:hidden}
 .bar span{display:block;height:100%}
 .amount{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
-#langinfo{min-height:1.4em;margin-top:8px;font-size:14px}
-@media (max-width:1100px){#layout{grid-template-columns:1fr}#cards{grid-template-columns:repeat(4,1fr)}#radarbox{position:static;width:auto;margin:12px 16px 0}}
-@media (max-width:560px){#cards{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1100px){#stage,#cards{grid-area:auto}#cards{pointer-events:auto;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));grid-template-rows:none;padding:0}#contributions,#runs,#info,#legend,#langpanel{grid-area:auto;justify-self:start;align-self:start;margin:0}#langpanel{width:auto}#langs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
 `;
 
 /** JSON that is safe inside <script type="application/json">: "<" can never start a closing tag or a comment. */
@@ -70,25 +67,19 @@ export function renderSitePage(data: ContributionData, script: string): string {
   <h1>Contribution calendar</h1>
   <p class="sub">Hover a day for details. Click a language to light up the days it appears on.</p>
   <div id="layout">
-    <aside id="cards"></aside>
+    <section id="cards">
+      <div id="contributions"></div>
+      <div id="runs"></div>
+      <div id="info"></div>
+      <div id="legend"></div>
+      <section id="langpanel" class="box">
+        <h2>Languages</h2>
+        <div id="langs"></div>
+      </section>
+    </section>
     <div id="stage" class="panel">
       <svg id="scene" viewBox="-480 -290 960 560" role="img" aria-label="3D contribution calendar"></svg>
-      <div id="radarbox">
-        <h2>Activity</h2>
-        <div id="radar"></div>
-        <p class="note">Scaled by square root; the counts are exact.</p>
-      </div>
-      <div id="bar">
-        <div id="info"></div>
-        <div id="legend"></div>
-      </div>
     </div>
-    <aside class="panel">
-      <h2>Languages</h2>
-      <div id="langs"></div>
-      <div id="langinfo"></div>
-      <p class="note">Estimated per repository: the commits of a day are split by the language shares of that repository. Other activity (private work, issues, pull requests, reviews, repositories without language data) is shown separately.</p>
-    </aside>
   </div>
 </main>
 <script type="application/json" id="data">${jsonForScript(data)}</script>

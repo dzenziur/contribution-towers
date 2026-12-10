@@ -28,7 +28,7 @@ describe("renderSitePage", () => {
     const html = renderSitePage(sampleData(), await bundleSite());
     assert.ok(html.startsWith("<!doctype html>"));
     assert.match(html, /<script type="application\/json" id="data">\{/);
-    for (const id of ["scene", "cards", "radar", "langs", "legend", "info"]) {
+    for (const id of ["scene", "cards", "contributions", "runs", "langs", "legend", "info"]) {
       assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
     }
     assert.doesNotMatch(html, /(src|href)="https?:/);
