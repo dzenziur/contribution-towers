@@ -33,7 +33,8 @@ type(scope): subject
 | `github` | GraphQL client, queries, response types (`src/github/`) |
 | `core` | pure logic: days, streaks, language estimate, statistics (`src/core/`) |
 | `render` | isometric geometry, colors, SVG output (`src/render/`) |
-| `site` | the interactive page (`src/site/`) |
+| `site` | the interactive page, browser code (`src/site/`) |
+| `build` | page template and bundling (`src/build/`) |
 | `cli` | the command line entry point (`src/cli.ts`) |
 | `ci` | GitHub Actions workflows (`.github/workflows/`) |
 | `deps` | dependencies and their versions |
