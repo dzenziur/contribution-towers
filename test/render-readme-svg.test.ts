@@ -9,7 +9,7 @@ describe("renderReadmeSvg", () => {
   it("is one self-contained SVG document", () => {
     assert.ok(svg.startsWith("<svg "));
     assert.ok(svg.endsWith("</svg>"));
-    assert.match(svg, /viewBox="0 0 880 400"/);
+    assert.match(svg, /viewBox="0 0 880 600"/);
     assert.doesNotMatch(svg, /<script|<image|href=|@import|url\(http/, "nothing that a README renderer would block or fetch");
   });
 
@@ -28,15 +28,23 @@ describe("renderReadmeSvg", () => {
   });
 
   it("draws every day as a box", () => {
-    assert.equal(svg.match(/class="b w\d+"/g)?.length, 366);
+    assert.equal(svg.match(/class="b w\d+/g)?.length, 366);
   });
 
   it("shows the totals and the streaks in text and in the description", () => {
     const total = sampleData().recent.total;
     assert.match(svg, new RegExp(`>${total}</text>`));
-    assert.match(svg, /Current streak/);
-    assert.match(svg, /Longest streak/);
+    for (const name of ["Contributions", "Total", "Busiest day", "Active days", "Runs", "Longest run", "Current run"]) {
+      assert.ok(svg.includes(`>${name}`), `missing ${name}`);
+    }
     assert.match(svg, new RegExp(`aria-label="${total} contributions`));
+  });
+
+  it("colors the towers with the ramp of each theme through CSS, not on every polygon", () => {
+    assert.doesNotMatch(svg, /<polygon fill=/);
+    assert.match(svg, /\.l\d+ \.k0\{fill:#[0-9a-f]{6}\}/);
+    const dark = svg.slice(svg.indexOf("@media (prefers-color-scheme:dark){.e"));
+    assert.match(dark, /\.l\d+ \.k0\{fill:#[0-9a-f]{6}\}/, "a second set of colors for the dark theme");
   });
 
   it("escapes a language name that contains markup", () => {
