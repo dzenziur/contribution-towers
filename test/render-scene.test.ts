@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { addDays } from "../src/core/dates.ts";
+import type { DayCount } from "../src/core/data.ts";
+import { radarAxes } from "../src/core/stats.ts";
+import { escapeXml } from "../src/render/escape.ts";
+import { heatColor, hsvToRgb, parseHex, shade, toHex } from "../src/render/color.ts";
+import { radarMarkup } from "../src/render/radar.ts";
+import { buildScene, DEFAULT_VIEW, layoutCells, weekdayOf } from "../src/render/scene.ts";
+
+function consecutive(start: string, counts: number[]): DayCount[] {
+  return counts.map((count, i) => ({ date: addDays(start, i), count }));
+}
+
+describe("color", () => {
+  it("converts HSV primaries", () => {
+    assert.deepEqual(hsvToRgb(0, 1, 1), [255, 0, 0]);
+    assert.deepEqual(hsvToRgb(1 / 3, 1, 1), [0, 255, 0]);
+    assert.deepEqual(hsvToRgb(2 / 3, 1, 1), [0, 0, 255]);
+  });
+
+  it("goes from green for one contribution to red for the peak", () => {
+    const [r1, g1] = heatColor(1, 100);
+    const [r2, g2] = heatColor(100, 100);
+    assert.ok(g1 > r1, "a quiet day is greener than red");
+    assert.ok(r2 > g2, "the busiest day is redder than green");
+  });
+
+  it("does not divide by a zero peak or overshoot above it", () => {
+    assert.deepEqual(heatColor(5, 0), heatColor(0, 10));
+    assert.deepEqual(heatColor(500, 100), heatColor(100, 100));
+  });
+
+  it("shades inside 0..255 and round-trips hex", () => {
+    assert.deepEqual(shade([200, 100, 0], 2), [255, 200, 0]);
+    assert.deepEqual(shade([200, 100, 0], -1), [0, 0, 0]);
+    assert.equal(toHex([1, 171, 255]), "#01abff");
+    assert.deepEqual(parseHex("#01abff"), [1, 171, 255]);
+  });
+});
+
+describe("layoutCells", () => {
+  it("puts 2026-12-10 (a Thursday) in row 4", () => {
+    assert.equal(weekdayOf("2026-12-10"), 4);
+    assert.equal(weekdayOf("2026-12-13"), 0); // Sunday
+    assert.equal(weekdayOf("1970-01-01"), 4);
+  });
+
+  it("starts a new column on every Sunday", () => {
+    // 2026-12-10 is a Thursday: Thu..Sat are week 0, the next Sunday starts week 1.
+    const cells = layoutCells(consecutive("2026-12-10", [1, 1, 1, 1, 1]));
+    assert.deepEqual(cells.map((c) => [c.week, c.weekday]), [[0, 4], [0, 5], [0, 6], [1, 0], [1, 1]]);
+  });
+
+  it("returns nothing for no days and sorts unsorted input", () => {
+    assert.deepEqual(layoutCells([]), []);
+    const cells = layoutCells(consecutive("2026-12-10", [1, 2]).reverse());
+    assert.deepEqual(cells.map((c) => c.date), ["2026-12-10", "2026-12-11"]);
+  });
+});
+
+describe("buildScene", () => {
+  const cells = layoutCells(consecutive("2026-06-01", [3, 0, 5, 1, 1, 1, 2, 4, 0, 1]));
+  const color = (): [number, number, number] => [100, 200, 50];
+
+  it("makes one box per cell, each with some visible faces", () => {
+    const scene = buildScene(cells, DEFAULT_VIEW, color);
+    assert.equal(scene.boxes.length, cells.length);
+    assert.deepEqual([...new Set(scene.boxes.map((b) => b.index))].sort((a, b) => a - b), cells.map((_, i) => i));
+    for (const box of scene.boxes) {
+      assert.ok(box.faces.length >= 2 && box.faces.length <= 3, "a box shows its top and one or two sides");
+      assert.equal(box.faces[0]?.kind, 0, "the top is always visible from above");
+    }
+  });
+
+  it("draws back to front: boxes farther from the viewer come first", () => {
+    const view = { ...DEFAULT_VIEW, yaw: 0 };
+    const scene = buildScene(cells, view, color);
+    const rows = scene.boxes.map((b) => cells[b.index]!.weekday);
+    for (let i = 1; i < rows.length; i++) {
+      assert.ok(rows[i]! >= rows[i - 1]!, "with yaw 0 a higher row is closer and drawn later");
+    }
+  });
+
+  it("shades faces and keeps colors valid", () => {
+    const scene = buildScene(cells, DEFAULT_VIEW, color);
+    for (const box of scene.boxes) {
+      for (const face of box.faces) assert.match(face.fill, /^#[0-9a-f]{6}$/);
+    }
+    const top = scene.boxes[0]!.faces[0]!;
+    assert.ok(top.light > 0.5 && top.light < 1.5);
+  });
+
+  it("puts a label at the first of each month and keeps everything inside the bounds", () => {
+    const june = layoutCells(consecutive("2026-05-30", [1, 1, 1, 1]));
+    const scene = buildScene(june, DEFAULT_VIEW, color);
+    assert.deepEqual(scene.labels.map((l) => l.text), ["Jun"]);
+    const { minX, maxX, minY, maxY } = scene.bounds;
+    for (const p of scene.plate.split(" ")) {
+      const [x, y] = p.split(",").map(Number);
+      assert.ok(x! >= minX - 0.1 && x! <= maxX + 0.1 && y! >= minY - 0.1 && y! <= maxY + 0.1);
+    }
+  });
+
+  it("labels the first and the last row, Sunday and Saturday, at the start of the first week", () => {
+    const scene = buildScene(cells, DEFAULT_VIEW, color);
+    assert.deepEqual(scene.weekdayLabels.map((l) => l.text), ["Sun", "Sat"]);
+    const { minX, maxX, minY, maxY } = scene.bounds;
+    for (const l of scene.weekdayLabels) {
+      assert.ok(l.x >= minX && l.x <= maxX && l.y >= minY && l.y <= maxY, "inside the bounds, so the picture fits them");
+    }
+  });
+
+  it("copes with no cells", () => {
+    const scene = buildScene([], DEFAULT_VIEW, color);
+    assert.deepEqual(scene.boxes, []);
+    assert.deepEqual(scene.weekdayLabels, []);
+    assert.ok(Number.isFinite(scene.bounds.minX));
+  });
+});
+
+describe("radarMarkup and escapeXml", () => {
+  it("draws rings, spokes, a shape, dots and labels with real counts", () => {
+    const markup = radarMarkup(radarAxes({ total: 0, commits: 40, issues: 3, pullRequests: 0, reviews: 1, repositories: 2, restricted: 0 }));
+    assert.equal(markup.match(/class="rring"/g)?.length, 4);
+    assert.equal(markup.match(/class="rline"/g)?.length, 5);
+    assert.equal(markup.match(/class="rdot"/g)?.length, 5);
+    assert.match(markup, /Commits <tspan class="rcount">40<\/tspan>/);
+    assert.doesNotMatch(markup, /NaN/);
+  });
+
+  it("escapes markup characters", () => {
+    assert.equal(escapeXml(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
+  });
+});

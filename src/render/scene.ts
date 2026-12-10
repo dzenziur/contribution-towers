@@ -1,0 +1,186 @@
+// The 3D scene: every day is a box on a grid (columns are weeks, rows are weekdays), seen through an
+// orthographic camera. Pure geometry that returns numbers and strings, no DOM, so the README image
+// (built in Node) and the interactive page (built in the browser) draw exactly the same picture.
+//
+// Pipeline for one frame: rotate the grid around the vertical axis (yaw), tilt it (elevation), project to
+// 2D, sort boxes back to front (painter's algorithm), hide faces that point away, shade by a fixed light.
+
+import type { DayCount } from "../core/data.ts";
+import { dayNumber } from "../core/dates.ts";
+import { shade, toHex, type Rgb } from "./color.ts";
+
+export interface Cell {
+  date: string;
+  count: number;
+  /** Column: whole weeks since the week of the first day; weeks start on Sunday. */
+  week: number;
+  /** Row: 0 = Sunday ... 6 = Saturday. */
+  weekday: number;
+}
+
+export interface View {
+  /** Rotation around the vertical axis, radians. */
+  yaw: number;
+  /** Camera height above the horizon, radians (0 = side view, PI/2 = straight down). */
+  elev: number;
+  /** Pixels per grid cell. */
+  scale: number;
+}
+
+/** The weeks run from the upper left to the lower right. */
+export const DEFAULT_VIEW: View = { yaw: 0.7, elev: 0.7, scale: 15 };
+
+const GAP = 0.12; // empty fraction of a cell between boxes
+const PLATE_MARGIN = 0.8; // floor margin around the grid, in cells
+const GRID_ROWS = 7;
+const WEEKDAY_LABELS: [number, string][] = [[0, "Sun"], [6, "Sat"]]; // the first and the last row; rows start on Sunday
+const MONTH_NAMES =["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+type Vec3 = [number, number, number];
+
+function unit(v: Vec3): Vec3 {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+/** Direction toward the light in view space: x right, y toward the viewer, z up. */
+const LIGHT = unit([-0.45, 0.55, 0.7]);
+
+/** Face: outward normal and four corners; a corner entry is 0 or 1 for the min or max of x, y and z. */
+const FACES: { n: Vec3; v: Vec3[] }[] = [
+  { n: [0, 0, 1], v: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] }, // top
+  { n: [1, 0, 0], v: [[1, 0, 1], [1, 1, 1], [1, 1, 0], [1, 0, 0]] },
+  { n: [-1, 0, 0], v: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]] },
+  { n: [0, 1, 0], v: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
+  { n: [0, -1, 0], v: [[0, 0, 1], [1, 0, 1], [1, 0, 0], [0, 0, 0]] },
+];
+
+/** Weekday of a "YYYY-MM-DD" date, 0 = Sunday. 1970-01-01 was a Thursday. */
+export function weekdayOf(date: string): number {
+  return (((dayNumber(date) + 4) % 7) + 7) % 7;
+}
+
+/** Places days on the grid. `days` must be consecutive or at least sorted; gaps stay empty cells. */
+export function layoutCells(days: DayCount[]): Cell[] {
+  const sorted = [...days].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const first = sorted[0];
+  if (first === undefined) return [];
+  const gridStart = dayNumber(first.date) - weekdayOf(first.date);
+  return sorted.map((d) => ({
+    date: d.date,
+    count: d.count,
+    week: Math.floor((dayNumber(d.date) - gridStart) / 7),
+    weekday: weekdayOf(d.date),
+  }));
+}
+
+/** Height of a day's box in grid cells. An empty day is a thin tile. */
+export function boxHeight(count: number): number {
+  return count === 0 ? 0.08 : 0.14 + count * 0.286;
+}
+
+export interface SceneFace {
+  /** Index into the five faces: 0 is the top. */
+  kind: number;
+  /** SVG `points` attribute value. */
+  points: string;
+  /** Brightness factor from the light, so a caller can shade its own colors the same way. */
+  light: number;
+  /** Final fill, "#rrggbb": the cell color times `light`. */
+  fill: string;
+}
+
+export interface SceneBox {
+  /** Index of the cell in the input list. */
+  index: number;
+  faces: SceneFace[];
+}
+
+export interface Scene {
+  /** Floor plate, SVG `points`. */
+  plate: string;
+  /** Month names along the long edge, at the first of each month. */
+  labels: { text: string; x: number; y: number }[];
+  /** "Sun" and "Sat" (the first and the last row) at the short edge where the first week starts; draw them right-aligned. */
+  weekdayLabels: { text: string; x: number; y: number }[];
+  /** Back to front: draw in this order. */
+  boxes: SceneBox[];
+  /** Bounding box of everything projected, in the same units as the points. */
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
+const fix = (n: number): string => n.toFixed(1);
+
+/** Builds one frame. `colorOf` gives the base color of a cell; shading is applied here. */
+export function buildScene(cells: Cell[], view: View, colorOf: (cell: Cell, index: number) => Rgb): Scene {
+  const { yaw, elev, scale } = view;
+  const ca = Math.cos(yaw), sa = Math.sin(yaw), ce = Math.cos(elev), se = Math.sin(elev);
+  const weeks = cells.reduce((max, c) => Math.max(max, c.week + 1), 0);
+  const cx = weeks / 2;
+  const cy = GRID_ROWS / 2;
+  const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+
+  const project = (x: number, y: number, z: number): [number, number] => {
+    const xr = x * ca - y * sa;
+    const yr = x * sa + y * ca;
+    const px = xr * scale;
+    const py = (yr * se - z * ce) * scale;
+    bounds.minX = Math.min(bounds.minX, px);
+    bounds.maxX = Math.max(bounds.maxX, px);
+    bounds.minY = Math.min(bounds.minY, py);
+    bounds.maxY = Math.max(bounds.maxY, py);
+    return [px, py];
+  };
+  const pointList = (pts: [number, number][]): string => pts.map(([x, y]) => `${fix(x)},${fix(y)}`).join(" ");
+
+  const m = PLATE_MARGIN;
+  const plate = pointList(
+    ([[-cx - m, -cy - m], [weeks - cx + m, -cy - m], [weeks - cx + m, GRID_ROWS - cy + m], [-cx - m, GRID_ROWS - cy + m]] as [number, number][]).map(
+      ([x, y]) => project(x, y, -0.05),
+    ),
+  );
+
+  const labels: Scene["labels"] = [];
+  for (const cell of cells) {
+    if (!cell.date.endsWith("-01")) continue;
+    const [x, y] = project(cell.week + 0.5 - cx, GRID_ROWS - cy + 1.7, 0);
+    labels.push({ text: MONTH_NAMES[Number(cell.date.slice(5, 7)) - 1] ?? "", x, y });
+  }
+
+  // Only the first and the last row: neighbouring rows are too close in this view for readable text on each.
+  const weekdayLabels: Scene["weekdayLabels"] = [];
+  if (cells.length > 0) {
+    for (const [row, text] of WEEKDAY_LABELS) {
+      const [x, y] = project(-cx - PLATE_MARGIN - 0.4, row + 0.5 - cy, 0);
+      weekdayLabels.push({ text, x, y });
+    }
+  }
+
+  const a = GAP / 2;
+  const order = cells
+    .map((cell, index) => ({ cell, index, depth: (cell.week + 0.5 - cx) * sa + (cell.weekday + 0.5 - cy) * ca }))
+    .sort((p, q) => p.depth - q.depth); // larger depth is closer to the viewer, drawn later
+
+  const boxes: SceneBox[] = order.map(({ cell, index }) => {
+    const base = colorOf(cell, index);
+    const x0 = cell.week + a - cx, x1 = cell.week + 1 - a - cx;
+    const y0 = cell.weekday + a - cy, y1 = cell.weekday + 1 - a - cy;
+    const h = boxHeight(cell.count);
+    const faces: SceneFace[] = [];
+    FACES.forEach((f, kind) => {
+      const nry = f.n[0] * sa + f.n[1] * ca; // normal after rotation, component toward the viewer
+      if (nry * ce + f.n[2] * se <= 0) return; // back face
+      const nrx = f.n[0] * ca - f.n[1] * sa;
+      const lambert = Math.max(0, nrx * LIGHT[0] + nry * LIGHT[1] + f.n[2] * LIGHT[2]);
+      const light = (0.5 + 0.5 * lambert) * 1.15;
+      const pts = f.v.map(([fx, fy, fz]) => project(fx ? x1 : x0, fy ? y1 : y0, fz ? h : 0));
+      faces.push({ kind, points: pointList(pts), light, fill: toHex(shade(base, light)) });
+    });
+    return { index, faces };
+  });
+
+  if (!Number.isFinite(bounds.minX)) {
+    bounds.minX = bounds.minY = bounds.maxX = bounds.maxY = 0;
+  }
+  return { plate, labels, weekdayLabels, boxes, bounds };
+}
