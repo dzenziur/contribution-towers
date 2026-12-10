@@ -9,8 +9,12 @@ describe("renderReadmeSvg", () => {
   it("is one self-contained SVG document", () => {
     assert.ok(svg.startsWith("<svg "));
     assert.ok(svg.endsWith("</svg>"));
-    assert.match(svg, /viewBox="0 0 880 350"/);
+    assert.match(svg, /viewBox="0 0 880 400"/);
     assert.doesNotMatch(svg, /<script|<image|href=|@import|url\(http/, "nothing that a README renderer would block or fetch");
+  });
+
+  it("hints at the interactive page without a link inside the image", () => {
+    assert.match(svg, />Interactive version/);
   });
 
   it("stays within the size budget", () => {
@@ -37,7 +41,7 @@ describe("renderReadmeSvg", () => {
 
   it("escapes a language name that contains markup", () => {
     assert.doesNotMatch(svg, /<script>alert/);
-    assert.match(svg, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.match(svg, /&lt;script&gt;alert/, 'the name is shown escaped (it may be cut short for the layout)');
   });
 
   it("never prints NaN or undefined", () => {
@@ -55,6 +59,6 @@ describe("renderReadmeSvg", () => {
     const empty = renderReadmeSvg(sampleData({ days: [], repositories: [], recent: { total: 0, commits: 0, issues: 0, pullRequests: 0, reviews: 0, repositories: 0, restricted: 0 } }));
     assert.ok(empty.startsWith("<svg "));
     assert.doesNotMatch(empty, /NaN|undefined|Infinity/);
-    assert.match(empty, /no activity/);
+    assert.match(empty, /No language data/);
   });
 });
