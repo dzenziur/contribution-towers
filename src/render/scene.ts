@@ -25,10 +25,17 @@ export interface View {
   elev: number;
   /** Pixels per grid cell. */
   scale: number;
+  /** Empty fraction of a cell between neighbouring boxes; the default when left out. A smaller gap makes the days bigger. */
+  gap?: number;
+  /** Month and weekday names around the floor; true when left out. */
+  labels?: boolean;
 }
 
 /** The weeks run from the upper left to the lower right. */
 export const DEFAULT_VIEW: View = { yaw: 0.7, elev: 0.7, scale: 15 };
+
+/** The view of the interactive page: turned toward the weeks and a little lower than the default, with narrower gaps and no month names. The year runs from the upper left corner to the lower right one and every day comes out as a near square. */
+export const PAGE_VIEW: View = { yaw: 0.785, elev: 0.615, scale: 15, gap: 0.06, labels: false };
 
 const GAP = 0.12; // empty fraction of a cell between boxes
 const PLATE_MARGIN = 0.8; // floor margin around the grid, in cells
@@ -140,23 +147,24 @@ export function buildScene(cells: Cell[], view: View, colorOf: (cell: Cell, inde
     ),
   );
 
+  const showLabels = view.labels !== false;
   const labels: Scene["labels"] = [];
   for (const cell of cells) {
-    if (!cell.date.endsWith("-01")) continue;
+    if (!showLabels || !cell.date.endsWith("-01")) continue;
     const [x, y] = project(cell.week + 0.5 - cx, GRID_ROWS - cy + 1.7, 0);
     labels.push({ text: MONTH_NAMES[Number(cell.date.slice(5, 7)) - 1] ?? "", x, y });
   }
 
   // Only the first and the last row: neighbouring rows are too close in this view for readable text on each.
   const weekdayLabels: Scene["weekdayLabels"] = [];
-  if (cells.length > 0) {
+  if (showLabels && cells.length > 0) {
     for (const [row, text] of WEEKDAY_LABELS) {
       const [x, y] = project(-cx - PLATE_MARGIN - 0.4, row + 0.5 - cy, 0);
       weekdayLabels.push({ text, x, y });
     }
   }
 
-  const a = GAP / 2;
+  const a = (view.gap ?? GAP) / 2;
   const order = cells
     .map((cell, index) => ({ cell, index, depth: (cell.week + 0.5 - cx) * sa + (cell.weekday + 0.5 - cy) * ca }))
     .sort((p, q) => p.depth - q.depth); // larger depth is closer to the viewer, drawn later

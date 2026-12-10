@@ -133,3 +133,29 @@ describe("radarMarkup and escapeXml", () => {
     assert.equal(escapeXml(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
   });
 });
+
+describe("labels", () => {
+  it("leaves the month and weekday names out on request", () => {
+    const cells = layoutCells(consecutive("2026-05-28", Array.from({ length: 40 }, () => 1)));
+    const grey = (): [number, number, number] => [200, 200, 200];
+    const withNames = buildScene(cells, DEFAULT_VIEW, grey);
+    const without = buildScene(cells, { ...DEFAULT_VIEW, labels: false }, grey);
+    assert.ok(withNames.labels.length > 0 && withNames.weekdayLabels.length > 0);
+    assert.equal(without.labels.length, 0);
+    assert.equal(without.weekdayLabels.length, 0);
+  });
+});
+
+describe("gap", () => {
+  it("makes the boxes bigger when it is smaller, and changes nothing when left out", () => {
+    const cells = layoutCells(consecutive("2026-06-01", Array.from({ length: 28 }, () => 1)));
+    const grey = (): [number, number, number] => [200, 200, 200];
+    const area = (view: typeof DEFAULT_VIEW): number => {
+      const top = buildScene(cells, view, grey).boxes[0]!.faces.find((f) => f.kind === 0)!;
+      const p = top.points.split(" ").map((pt) => pt.split(",").map(Number) as [number, number]);
+      return Math.abs(p.reduce((sum, [x, y], k) => sum + x * p[(k + 1) % p.length]![1] - p[(k + 1) % p.length]![0] * y, 0)) / 2;
+    };
+    assert.equal(area({ ...DEFAULT_VIEW, gap: 0.12 }), area(DEFAULT_VIEW));
+    assert.ok(area({ ...DEFAULT_VIEW, gap: 0.04 }) > area(DEFAULT_VIEW));
+  });
+});
