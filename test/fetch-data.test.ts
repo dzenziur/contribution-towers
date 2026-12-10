@@ -29,11 +29,11 @@ function fakeClient(years: number[] | null) {
 }
 
 describe("fetchContributionData", () => {
-  it("builds data.json from one years call, one call per year and four activity windows", async () => {
+  it("builds data.json from one years call, one call per year, one for the last 12 months and four activity windows", async () => {
     const { client, calls } = fakeClient([2026, 2024, 2025]);
     const data = await fetchContributionData(client, { login: LOGIN, now: NOW });
 
-    assert.equal(calls.length, 1 + 3 + 4);
+    assert.equal(calls.length, 1 + 3 + 1 + 4);
     assert.equal(data.version, DATA_VERSION);
     assert.equal(data.login, LOGIN);
     assert.equal(data.generatedAt, "2026-12-10T12:00:00.000Z");
@@ -49,8 +49,22 @@ describe("fetchContributionData", () => {
     await fetchContributionData(client, { login: LOGIN, now: NOW });
 
     const summaryCalls = calls.filter((c) => c.query === YEAR_SUMMARY_QUERY);
-    assert.deepEqual(summaryCalls.map((c) => c.variables["from"]), ["2025-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]);
+    assert.deepEqual(summaryCalls.slice(0, 2).map((c) => c.variables["from"]), ["2025-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]);
     assert.equal(summaryCalls[1]?.variables["to"], NOW.toISOString());
+  });
+
+  it("takes the last-12-months totals from a window that ends now and starts 365 days earlier", async () => {
+    const { client, calls } = fakeClient([2025, 2026]);
+    const data = await fetchContributionData(client, { login: LOGIN, now: NOW });
+
+    const recentCall = calls.filter((c) => c.query === YEAR_SUMMARY_QUERY)[2];
+    assert.equal(recentCall?.variables["to"], NOW.toISOString());
+    assert.equal(recentCall?.variables["from"]?.slice(0, 10), "2025-12-10");
+    assert.equal(data.activityRange.from, "2025-12-10");
+    // The fake answers a window by the year it starts in: 2025 gives total 25.
+    assert.equal(data.recent.total, 25);
+    assert.equal(data.recent.commits, 1);
+    assert.ok(!("year" in data.recent));
   });
 
   it("adds the same repository from four windows into one", async () => {

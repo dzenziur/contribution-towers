@@ -10,9 +10,8 @@ export interface DayCount {
   count: number;
 }
 
-/** Totals for one calendar year, as GitHub reports them for that year. */
-export interface YearTotals {
-  year: number;
+/** Activity counts for a period, as GitHub reports them for that period. */
+export interface Totals {
   /** Everything in the contribution calendar, including private activity shown as anonymous counts. */
   total: number;
   commits: number;
@@ -23,6 +22,11 @@ export interface YearTotals {
   repositories: number;
   /** Contributions to private repositories that GitHub reports only as a number. */
   restricted: number;
+}
+
+/** Totals for one calendar year. */
+export interface YearTotals extends Totals {
+  year: number;
 }
 
 export interface LanguageShare {
@@ -54,8 +58,10 @@ export interface ContributionData {
   years: YearTotals[];
   /** Every day with a count, all years, ascending and without duplicates. Days after the fetch are left out. */
   days: DayCount[];
-  /** The period `repositories` covers: "YYYY-MM-DD" bounds, inclusive. */
+  /** The period `recent` and `repositories` cover (the last 12 months): "YYYY-MM-DD" bounds, inclusive. */
   activityRange: { from: string; to: string };
+  /** Totals for `activityRange`, for cards and the radar that match the 12-month calendar. */
+  recent: Totals;
   repositories: RepositoryActivity[];
   /** Things that may make the numbers incomplete, in plain English. Empty when nothing is known to be wrong. */
   warnings: string[];

@@ -2,7 +2,7 @@
 
 import { DATA_VERSION, type ContributionData } from "../core/data.ts";
 import type { GraphqlClient } from "./client.ts";
-import { mergeDays, mergeRepositories, normalizeYear } from "./normalize.ts";
+import { mergeDays, mergeRepositories, normalizeSummary, normalizeYear } from "./normalize.ts";
 import { REPOSITORY_ACTIVITY_QUERY, YEARS_QUERY, YEAR_SUMMARY_QUERY } from "./queries.ts";
 import type { RawRepositoryActivityResponse, RawYearSummaryResponse, RawYearsResponse } from "./raw.ts";
 import { dateOf, recentWindows, yearWindow } from "./windows.ts";
@@ -40,6 +40,16 @@ export async function fetchContributionData(client: GraphqlClient, options: Fetc
   }
 
   const windows = recentWindows(now, activityDays, ACTIVITY_WINDOWS);
+
+  // Totals for the same last-12-months period as the repository activity, so the radar and the cards
+  // match the 12-month calendar. Calendar-year totals cannot give this: the period spans two years.
+  const recentRaw = await client<RawYearSummaryResponse>(YEAR_SUMMARY_QUERY, {
+    login,
+    from: windows[0]!.from,
+    to: now.toISOString(),
+  });
+  const recent = normalizeSummary("the last 12 months", recentRaw).totals;
+
   const activity: RawRepositoryActivityResponse[] = [];
   for (const window of windows) {
     activity.push(
@@ -55,6 +65,7 @@ export async function fetchContributionData(client: GraphqlClient, options: Fetc
     years: totals,
     days: mergeDays(dayLists, today),
     activityRange: { from: dateOf(windows[0]!.from), to: today },
+    recent,
     repositories,
     warnings,
   };

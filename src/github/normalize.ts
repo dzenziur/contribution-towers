@@ -1,13 +1,14 @@
 // Turns raw GraphQL responses into the shape of data.json. Pure functions: no network, no clock, no files.
 
-import type { DayCount, RepositoryActivity, YearTotals } from "../core/data.ts";
+import type { DayCount, RepositoryActivity, Totals, YearTotals } from "../core/data.ts";
 import { dateOf } from "./windows.ts";
 import { MAX_REPOSITORIES } from "./queries.ts";
 import type { RawRepositoryActivityResponse, RawYearSummaryResponse } from "./raw.ts";
 
-export function normalizeYear(year: number, raw: RawYearSummaryResponse): { totals: YearTotals; days: DayCount[] } {
+/** Totals and calendar days of one summary response; `what` names the period in the error message. */
+export function normalizeSummary(what: string, raw: RawYearSummaryResponse): { totals: Totals; days: DayCount[] } {
   if (raw.user === null) {
-    throw new Error(`No data for year ${year}: the user was not found`);
+    throw new Error(`No data for ${what}: the user was not found`);
   }
   const c = raw.user.contributionsCollection;
   const days: DayCount[] = [];
@@ -18,7 +19,6 @@ export function normalizeYear(year: number, raw: RawYearSummaryResponse): { tota
   }
   return {
     totals: {
-      year,
       total: c.contributionCalendar.totalContributions,
       commits: c.totalCommitContributions,
       issues: c.totalIssueContributions,
@@ -29,6 +29,11 @@ export function normalizeYear(year: number, raw: RawYearSummaryResponse): { tota
     },
     days,
   };
+}
+
+export function normalizeYear(year: number, raw: RawYearSummaryResponse): { totals: YearTotals; days: DayCount[] } {
+  const { totals, days } = normalizeSummary(`year ${year}`, raw);
+  return { totals: { year, ...totals }, days };
 }
 
 /**

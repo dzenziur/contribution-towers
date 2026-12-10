@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mergeDays, mergeRepositories, normalizeYear } from "../src/github/normalize.ts";
+import { mergeDays, mergeRepositories, normalizeSummary, normalizeYear } from "../src/github/normalize.ts";
 import { activity, repo, yearSummary } from "./fixtures.ts";
 
 describe("normalizeYear", () => {
@@ -21,7 +21,14 @@ describe("normalizeYear", () => {
   });
 
   it("throws when the user is missing", () => {
-    assert.throws(() => normalizeYear(2025, { user: null }), /not found/);
+    assert.throws(() => normalizeYear(2025, { user: null }), /year 2025.*not found/);
+    assert.throws(() => normalizeSummary("the last 12 months", { user: null }), /the last 12 months.*not found/);
+  });
+
+  it("gives summary totals without a year", () => {
+    const { totals } = normalizeSummary("a test period", yearSummary([{ date: "2025-01-01", count: 2 }], { commits: 2 }));
+    assert.equal(totals.total, 2);
+    assert.ok(!("year" in totals));
   });
 
   it("handles a year without any contributions", () => {
