@@ -17,16 +17,21 @@ const STOPS: Record<Theme, string[]> = {
 export const ACCENT: Record<Theme, string> = { light: "#168aad", dark: "#76c893" };
 
 /** Position on the ramp, 0..1: the square root keeps ordinary days apart instead of squeezing them into the first steps. */
-function position(count: number, peak: number): number {
+export function rampPosition(count: number, peak: number): number {
   return peak > 0 ? Math.sqrt(Math.min(1, Math.max(0, count / peak))) : 0;
 }
 
-export function rampColor(theme: Theme, count: number, peak: number): Rgb {
+/** The color at a position on the ramp, 0..1. */
+export function rampAt(theme: Theme, position: number): Rgb {
   const stops = STOPS[theme].map(parseHex);
-  const x = position(count, peak) * (stops.length - 1);
+  const x = Math.min(1, Math.max(0, position)) * (stops.length - 1);
   const i = Math.min(stops.length - 2, Math.floor(x));
   const f = x - i;
   const a = stops[i]!;
   const b = stops[i + 1]!;
   return [0, 1, 2].map((k) => Math.round(a[k]! + (b[k]! - a[k]!) * f)) as Rgb;
+}
+
+export function rampColor(theme: Theme, count: number, peak: number): Rgb {
+  return rampAt(theme, rampPosition(count, peak));
 }

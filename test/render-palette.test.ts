@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseHex, toHex, type Rgb } from "../src/render/color.ts";
-import { ACCENT, rampColor } from "../src/render/palette.ts";
+import { ACCENT, rampAt, rampColor, rampPosition } from "../src/render/palette.ts";
 
 /** Relative brightness, enough to tell which of two colors is lighter. */
 const brightness = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -30,5 +30,12 @@ describe("rampColor", () => {
   it("has accent colors in #rrggbb form", () => {
     assert.doesNotThrow(() => parseHex(ACCENT.light));
     assert.doesNotThrow(() => parseHex(ACCENT.dark));
+  });
+
+  it("gives the same color for a count as for its position on the ramp", () => {
+    assert.deepEqual(rampColor("light", 6, 18), rampAt("light", rampPosition(6, 18)));
+    assert.equal(rampPosition(18, 18), 1);
+    assert.equal(rampPosition(0, 18), 0);
+    assert.equal(rampPosition(5, 0), 0);
   });
 });

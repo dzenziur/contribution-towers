@@ -37,6 +37,9 @@ export const DEFAULT_VIEW: View = { yaw: 0.7, elev: 0.7, scale: 15 };
 /** The view of the interactive page: turned toward the weeks and a little lower than the default, with narrower gaps and no month names. The year runs from the upper left corner to the lower right one and every day comes out as a near square. */
 export const PAGE_VIEW: View = { yaw: 0.785, elev: 0.615, scale: 15, gap: 0.06, labels: false };
 
+/** Room around the calendar in the page view, in scene units: on the sides, above it for the cards in the upper right, below it for the color key. */
+export const PAGE_PADDING = { sides: 12, top: 48, bottom: 52 };
+
 const GAP = 0.12; // empty fraction of a cell between boxes
 const PLATE_MARGIN = 0.8; // floor margin around the grid, in cells
 const GRID_ROWS = 7;

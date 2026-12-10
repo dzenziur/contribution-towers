@@ -7,18 +7,14 @@
 
 import type { ContributionData } from "../core/data.ts";
 import { estimateLanguages, type LanguageUsage } from "../core/languages.ts";
-import { activeDayCount, bestDay, daysInRange, peakCount } from "../core/stats.ts";
-import { formatDate, formatDateRange } from "../core/dates.ts";
-import { streaks, type Streak } from "../core/streaks.ts";
+import { daysInRange, peakCount } from "../core/stats.ts";
+import { statGroups } from "../core/summary.ts";
 import { parseHex, toHex, type Rgb } from "../render/color.ts";
 import { escapeXml } from "../render/escape.ts";
 import { rampColor } from "../render/palette.ts";
-import { buildScene, layoutCells, PAGE_VIEW, type Cell } from "../render/scene.ts";
+import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, type Cell } from "../render/scene.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const SCENE_PADDING = 12; // pixels around the calendar inside the picture, in scene units
-const KEY_ROOM = 40; // extra room under the calendar for the color key, in scene units
-const CARDS_ROOM = 36; // extra room above the calendar so the cards in the upper right clear it, in scene units
 
 function byId<T extends Element>(id: string): T {
   const element = document.getElementById(id);
@@ -27,7 +23,6 @@ function byId<T extends Element>(id: string): T {
 }
 
 const data = JSON.parse(byId<HTMLScriptElement>("data").textContent ?? "{}") as ContributionData;
-const today = data.generatedAt.slice(0, 10);
 const rangeDays = daysInRange(data.days, data.activityRange.from, data.activityRange.to);
 const cells = layoutCells(rangeDays);
 const peak = peakCount(rangeDays);
@@ -79,10 +74,8 @@ function colorOf(cell: Cell): Rgb {
 function draw(): void {
   const scene = buildScene(cells, PAGE_VIEW, colorOf);
   const { minX, minY, maxX, maxY } = scene.bounds;
-  const pad = SCENE_PADDING;
-  const topPad = pad + CARDS_ROOM; // the cards sit over the upper right
-  const bottomPad = pad + KEY_ROOM; // the color key sits under the calendar
-  svg.setAttribute("viewBox", `${minX - pad} ${minY - topPad} ${maxX - minX + 2 * pad} ${maxY - minY + topPad + bottomPad}`);
+  const { sides, top, bottom } = PAGE_PADDING; // room for the cards above the calendar and for the color key below it
+  svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
   plate.setAttribute("points", scene.plate);
   // Labels come from our own scene code and names come from GitHub, so every text goes through escapeXml.
   gBoxes.innerHTML = scene.boxes
@@ -121,22 +114,10 @@ function stat(name: string, num: string, unit: string, sub: string): string {
 
 /** The numbers are two boxed groups stacked in the calendar's upper right corner: the contributions and the runs of days. */
 function buildCards(): void {
-  const year = Number(today.slice(0, 4));
-  const run = streaks(data.days, today);
-  const runStat = (name: string, s: Streak): string =>
-    stat(name, String(s.length), s.length === 1 ? "day" : "days", s.start && s.end ? formatDateRange(s.start, s.end, year) : "none yet");
-  const busiest = bestDay(rangeDays);
-  const group = (id: string, title: string, stats: string): void => {
-    byId<HTMLElement>(id).innerHTML = `<div class="box"><h2>${title}</h2><div class="stats">${stats}</div></div>`;
-  };
-  group(
-    "contributions",
-    "Contributions",
-    stat("Total", String(data.recent.total), "", formatDateRange(data.activityRange.from, data.activityRange.to, year)) +
-      stat("Busiest day", busiest ? String(busiest.count) : "0", "", busiest ? formatDate(busiest.date, !busiest.date.startsWith(`${year}-`)) : "none yet") +
-      stat("Active days", String(activeDayCount(rangeDays)), "", ""),
-  );
-  group("runs", "Runs", runStat("Longest run", run.longest) + runStat("Current run", run.current));
+  for (const group of statGroups(data, rangeDays)) {
+    const stats = group.items.map((item) => stat(item.name, item.value, item.unit, item.sub)).join("");
+    byId<HTMLElement>(group.id).innerHTML = `<div class="box"><h2>${group.title}</h2><div class="stats">${stats}</div></div>`;
+  }
 }
 
 function buildLegend(): void {
