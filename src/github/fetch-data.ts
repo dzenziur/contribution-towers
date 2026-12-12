@@ -41,7 +41,7 @@ export async function fetchContributionData(client: GraphqlClient, options: Fetc
 
   const windows = recentWindows(now, activityDays, ACTIVITY_WINDOWS);
 
-  // Totals for the same last-12-months period as the repository activity, so the radar and the cards
+  // Totals for the same last-12-months period as the repository activity, so the cards
   // match the 12-month calendar. Calendar-year totals cannot give this: the period spans two years.
   const recentRaw = await client<RawYearSummaryResponse>(YEAR_SUMMARY_QUERY, {
     login,

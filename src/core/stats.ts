@@ -1,4 +1,4 @@
-// Summary numbers and radar axes. Pure functions over the types in data.ts.
+// Summary numbers. Pure functions over the types in data.ts.
 
 import type { DayCount, Totals, YearTotals } from "./data.ts";
 
@@ -38,28 +38,4 @@ export function bestDay(days: DayCount[]): DayCount | null {
 /** The largest number of contributions on one day; 0 for no days. */
 export function peakCount(days: DayCount[]): number {
   return days.reduce((peak, d) => Math.max(peak, d.count), 0);
-}
-
-export interface RadarAxis {
-  name: string;
-  /** The real count, to print on the label. */
-  value: number;
-  /** 0..1, for the distance from the center: square root of the share of the largest axis. */
-  scaled: number;
-}
-
-/**
- * The five axes in drawing order. Values are scaled by square root so that small kinds of activity stay
- * visible next to commits, which are usually far more numerous; the real counts are kept in `value`.
- */
-export function radarAxes(totals: Totals): RadarAxis[] {
-  const axes = [
-    { name: "Commits", value: totals.commits },
-    { name: "Issues", value: totals.issues },
-    { name: "Pull requests", value: totals.pullRequests },
-    { name: "Reviews", value: totals.reviews },
-    { name: "Repositories", value: totals.repositories },
-  ];
-  const max = Math.max(...axes.map((a) => a.value));
-  return axes.map((a) => ({ ...a, scaled: max > 0 ? Math.sqrt(a.value / max) : 0 }));
 }

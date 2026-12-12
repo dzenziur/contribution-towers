@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { DayCount, RepositoryActivity, YearTotals } from "../src/core/data.ts";
 import { estimateLanguages, languageSlices, OTHER_COLOR, type LanguageUsage } from "../src/core/languages.ts";
-import { activeDayCount, bestDay, daysInRange, peakCount, radarAxes, sumTotals } from "../src/core/stats.ts";
+import { activeDayCount, bestDay, daysInRange, peakCount, sumTotals } from "../src/core/stats.ts";
 
 function repository(languages: { name: string; size: number; color?: string | null }[], commitDays: DayCount[]): RepositoryActivity {
   return {
@@ -120,22 +120,6 @@ describe("day statistics", () => {
     assert.equal(peakCount(days), 7);
     assert.equal(peakCount([]), 0);
     assert.equal(activeDayCount([]), 0);
-  });
-});
-
-describe("radarAxes", () => {
-  it("keeps the five axes in order, with real values and square-root scaling", () => {
-    const axes = radarAxes({ total: 0, commits: 100, issues: 25, pullRequests: 0, reviews: 1, repositories: 4, restricted: 0 });
-    assert.deepEqual(axes.map((a) => a.name), ["Commits", "Issues", "Pull requests", "Reviews", "Repositories"]);
-    assert.deepEqual(axes.map((a) => a.value), [100, 25, 0, 1, 4]);
-    assert.equal(axes[0]?.scaled, 1);
-    assert.equal(axes[1]?.scaled, 0.5);
-    assert.equal(axes[2]?.scaled, 0);
-  });
-
-  it("scales everything to zero when there is no activity, without dividing by zero", () => {
-    const axes = radarAxes({ total: 0, commits: 0, issues: 0, pullRequests: 0, reviews: 0, repositories: 0, restricted: 0 });
-    assert.ok(axes.every((a) => a.scaled === 0));
   });
 });
 

@@ -60,7 +60,7 @@ export interface ContributionData {
   days: DayCount[];
   /** The period `recent` and `repositories` cover (the last 12 months): "YYYY-MM-DD" bounds, inclusive. */
   activityRange: { from: string; to: string };
-  /** Totals for `activityRange`, for cards and the radar that match the 12-month calendar. */
+  /** Totals for `activityRange`, for the cards that match the 12-month calendar. */
   recent: Totals;
   repositories: RepositoryActivity[];
   /** Things that may make the numbers incomplete, in plain English. Empty when nothing is known to be wrong. */
