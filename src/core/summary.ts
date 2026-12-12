@@ -26,11 +26,11 @@ export interface StatGroup {
   items: StatItem[];
 }
 
-/** `rangeDays` are the days of the 12-month calendar (`daysInRange` of `data.activityRange`). */
+/** `rangeDays` are the days of the 12-month calendar (`daysInRange` of `data.activityRange`); every number here is about those days only. */
 export function statGroups(data: ContributionData, rangeDays: DayCount[]): StatGroup[] {
   const today = data.generatedAt.slice(0, 10);
   const year = Number(today.slice(0, 4));
-  const run = streaks(data.days, today);
+  const run = streaks(rangeDays, today); // the runs, like the other numbers, are counted over the months of the calendar only
   const runStat = (name: string, s: Streak): StatItem => ({
     name,
     value: String(s.length),

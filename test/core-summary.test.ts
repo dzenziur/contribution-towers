@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { addDays } from "../src/core/dates.ts";
 import { daysInRange } from "../src/core/stats.ts";
 import { statGroups } from "../src/core/summary.ts";
 import { sampleData } from "./fixtures.ts";
@@ -42,5 +43,28 @@ describe("statGroups", () => {
     assert.equal(g[0]!.items[1]!.value, "0");
     assert.equal(g[0]!.items[1]!.sub, "none yet");
     assert.equal(g[1]!.items[0]!.sub, "none yet");
+  });
+});
+
+describe("the runs cover the calendar's months only", () => {
+  const base = sampleData();
+  const from = base.activityRange.from;
+  const older = Array.from({ length: 400 }, (_, i) => ({ date: addDays(from, i - 401), count: 2 })); // 400 days ending before the window
+  const data = sampleData({ days: [...older, ...base.days] });
+  const range = daysInRange(data.days, data.activityRange.from, data.activityRange.to);
+  const [, runs] = statGroups(data, range);
+  const [, baseRuns] = statGroups(base, daysInRange(base.days, base.activityRange.from, base.activityRange.to));
+
+  it("ignores a longer run from before the window, so the numbers match the year shown", () => {
+    assert.equal(runs!.items[0]!.value, baseRuns!.items[0]!.value);
+    assert.equal(runs!.items[0]!.sub, baseRuns!.items[0]!.sub);
+  });
+
+  it("always gives the days to highlight for a run that exists, and they lie inside the window", () => {
+    for (const run of runs!.items) {
+      if (run.value === "0") continue;
+      assert.ok(run.range !== undefined);
+      assert.ok(run.range.from >= from && run.range.to <= data.activityRange.to);
+    }
   });
 });
