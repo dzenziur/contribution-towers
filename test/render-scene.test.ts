@@ -4,7 +4,7 @@ import { addDays } from "../src/core/dates.ts";
 import type { DayCount } from "../src/core/data.ts";
 import { escapeXml } from "../src/render/escape.ts";
 import { heatColor, hsvToRgb, parseHex, shade, toHex } from "../src/render/color.ts";
-import { buildScene, DEFAULT_VIEW, layoutCells, weekdayOf } from "../src/render/scene.ts";
+import { buildScene, DEFAULT_VIEW, layoutCells, PAGE_PADDING, PAGE_VIEW, PORTRAIT_MAX_WIDTH, PORTRAIT_PADDING, PORTRAIT_VIEW, weekdayOf } from "../src/render/scene.ts";
 
 function consecutive(start: string, counts: number[]): DayCount[] {
   return counts.map((count, i) => ({ date: addDays(start, i), count }));
@@ -146,5 +146,27 @@ describe("gap", () => {
     };
     assert.equal(area({ ...DEFAULT_VIEW, gap: 0.12 }), area(DEFAULT_VIEW));
     assert.ok(area({ ...DEFAULT_VIEW, gap: 0.04 }) > area(DEFAULT_VIEW));
+  });
+});
+
+describe("the upright view", () => {
+  const year = layoutCells(consecutive("2025-12-07", Array.from({ length: 366 }, () => 1)));
+  const shape = (view: typeof PAGE_VIEW, padding: typeof PAGE_PADDING): number => {
+    const { minX, minY, maxX, maxY } = buildScene(year, view, () => [0, 0, 0]).bounds;
+    return (maxX - minX + 2 * padding.sides) / (maxY - minY + padding.top + padding.bottom);
+  };
+
+  it("is taller than wide for a year of days, so it fills an upright screen; the page view is wider than tall", () => {
+    assert.ok(shape(PORTRAIT_VIEW, PORTRAIT_PADDING) < 1, "upright: taller than wide");
+    assert.ok(shape(PAGE_VIEW, PAGE_PADDING) > 1.2, "page view: wider than tall");
+  });
+
+  it("keeps the same days and the same look apart from the angle", () => {
+    assert.equal(buildScene(year, PORTRAIT_VIEW, () => [0, 0, 0]).boxes.length, year.length);
+    assert.deepEqual({ ...PORTRAIT_VIEW, yaw: PAGE_VIEW.yaw }, PAGE_VIEW);
+  });
+
+  it("switches at a width that suits the layout rules", () => {
+    assert.ok(PORTRAIT_MAX_WIDTH >= 600 && PORTRAIT_MAX_WIDTH <= 1100);
   });
 });

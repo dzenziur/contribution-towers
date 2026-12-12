@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  activeFolds,
   clearPins,
+  foldAction,
   isSelected,
   moveCursor,
   NO_SELECTION,
@@ -192,5 +194,40 @@ describe("viewOf", () => {
   it("treats the busiest-day card as selected when its day is pinned", () => {
     const view = viewOf(withSel({ pinned: 6, hoveredPeriod: busiest }), cells);
     assert.deepEqual(view.card, { kind: "day", index: 6, pinned: true });
+  });
+});
+
+describe("activeFolds", () => {
+  const periodsList = [run, other, busiest];
+
+  it("has nothing active without a selection", () => {
+    assert.deepEqual(activeFolds(NO_SELECTION, cells, periodsList, false), { contributions: false, runs: false, languages: false });
+  });
+  it("marks the contributions group while the busiest day is the pinned day", () => {
+    assert.equal(activeFolds(withSel({ pinned: 6 }), cells, periodsList, false).contributions, true);
+    assert.equal(activeFolds(withSel({ pinned: 5 }), cells, periodsList, false).contributions, false);
+  });
+  it("marks the runs group while a run is pinned, but not for a pinned day", () => {
+    assert.equal(activeFolds(withSel({ pinnedPeriod: run }), cells, periodsList, false).runs, true);
+    assert.equal(activeFolds(withSel({ pinned: 2 }), cells, periodsList, false).runs, false);
+  });
+  it("marks the languages group while a language is selected", () => {
+    assert.equal(activeFolds(NO_SELECTION, cells, periodsList, true).languages, true);
+  });
+  it("does not mark the contributions group when there is no busiest day", () => {
+    assert.equal(activeFolds(withSel({ pinned: 6 }), cells, [run], false).contributions, false);
+  });
+});
+
+describe("foldAction", () => {
+  it("opens a group when something in it becomes selected", () => {
+    assert.equal(foldAction(false, true), "open");
+  });
+  it("folds it again when the selection is cleared", () => {
+    assert.equal(foldAction(true, false), "close");
+  });
+  it("leaves it alone when nothing changed, so a group opened by hand stays as it is", () => {
+    assert.equal(foldAction(false, false), null);
+    assert.equal(foldAction(true, true), null);
   });
 });

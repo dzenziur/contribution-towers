@@ -103,3 +103,29 @@ export function viewOf(sel: Selection, cells: Dated[]): SelectionView {
 
   return { hover: hover.filter((i) => !pin.includes(i)), pin, dimmed: hover.length > 0 || pin.length > 0, card };
 }
+
+/** Which of the foldable groups (the number groups and the languages) hold something that is selected. */
+export interface FoldState {
+  contributions: boolean;
+  runs: boolean;
+  languages: boolean;
+}
+
+/**
+ * On phones the groups are folded into small buttons. A group counts as active while something chosen in it is selected:
+ * the busiest day (it is a day, so it is the pinned day), a run, or a language.
+ */
+export function activeFolds(sel: Selection, cells: Dated[], periods: Period[], languageSelected: boolean): FoldState {
+  const day = periods.find((p) => p.kind === "day");
+  return {
+    contributions: day !== undefined && isSelected(sel, cells, day),
+    runs: sel.pinnedPeriod !== null,
+    languages: languageSelected,
+  };
+}
+
+/** A group opens when something in it becomes selected and folds again when that is cleared; otherwise it is left as it is. */
+export function foldAction(wasActive: boolean, isActive: boolean): "open" | "close" | null {
+  if (wasActive === isActive) return null;
+  return isActive ? "open" : "close";
+}

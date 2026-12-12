@@ -40,6 +40,15 @@ export const PAGE_VIEW: View = { yaw: 0.785, elev: 0.615, scale: 15, gap: 0.06, 
 /** Room around the calendar in the page view, in scene units: on the sides, above it for the cards in the upper right, below it for the color key. */
 export const PAGE_PADDING = { sides: 12, top: 48, bottom: 52 };
 
+/** Screens at most this wide (phones, tablets held upright) get the upright view below. */
+export const PORTRAIT_MAX_WIDTH = 820;
+
+/** The page view turned further, so the year runs steeply and the picture is taller than it is wide: it fills an upright screen and leaves free corners for the cards. */
+export const PORTRAIT_VIEW: View = { ...PAGE_VIEW, yaw: 1.35 };
+
+/** The cards lie on the free corners, so little room is kept around the upright view. */
+export const PORTRAIT_PADDING = { sides: 12, top: 12, bottom: 12 };
+
 const GAP = 0.12; // empty fraction of a cell between boxes
 const PLATE_MARGIN = 0.8; // floor margin around the grid, in cells
 const GRID_ROWS = 7;
