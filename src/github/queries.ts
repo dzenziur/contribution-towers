@@ -1,25 +1,17 @@
 // The GraphQL documents. Field names and descriptions were checked against GitHub's published schema
 // (github/docs, src/graphql/data/fpt/schema.docs.graphql) on 2026-12-10.
 //
-// Three small queries instead of one big one, because:
+// Two queries instead of one big one, because:
 //  - contributionsCollection covers at most one year per call ("to" defaults to one year after "from"),
-//    so years are fetched separately;
-//  - the cost of a call grows with the nodes it asks for, so the cheap calendar queries stay cheap and
+//    and the page needs only the last 12 months, so one summary call is enough;
+//  - the cost of a call grows with the nodes it asks for, so the cheap calendar query stays cheap and
 //    only the repository query is heavy.
 
-export const YEARS_QUERY = `
-query ($login: String!) {
-  user(login: $login) {
-    login
-    contributionsCollection {
-      contributionYears
-    }
-  }
-}`;
-
-export const YEAR_SUMMARY_QUERY = `
+/** Totals and the calendar of one period of at most a year. */
+export const SUMMARY_QUERY = `
 query ($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) {
+    login
     contributionsCollection(from: $from, to: $to) {
       restrictedContributionsCount
       totalCommitContributions

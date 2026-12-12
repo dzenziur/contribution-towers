@@ -1,18 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dateOf, recentWindows, yearWindow } from "../src/github/windows.ts";
+import { dateOf, recentWindows } from "../src/github/windows.ts";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
-
-describe("yearWindow", () => {
-  it("covers a finished year from the first to the last second", () => {
-    assert.deepEqual(yearWindow(2024, NOW), { from: "2024-01-01T00:00:00.000Z", to: "2024-12-31T23:59:59.000Z" });
-  });
-
-  it("ends at now for the current year", () => {
-    assert.deepEqual(yearWindow(2026, NOW), { from: "2026-01-01T00:00:00.000Z", to: "2026-12-10T12:00:00.000Z" });
-  });
-});
 
 describe("recentWindows", () => {
   const windows = recentWindows(NOW, 365, 4);

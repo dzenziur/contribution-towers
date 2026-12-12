@@ -1,21 +1,6 @@
 // Summary numbers. Pure functions over the types in data.ts.
 
-import type { DayCount, Totals, YearTotals } from "./data.ts";
-
-/** Adds the totals of several years. An empty list gives all zeros. */
-export function sumTotals(years: YearTotals[]): Totals {
-  const sum: Totals = { total: 0, commits: 0, issues: 0, pullRequests: 0, reviews: 0, repositories: 0, restricted: 0 };
-  for (const year of years) {
-    sum.total += year.total;
-    sum.commits += year.commits;
-    sum.issues += year.issues;
-    sum.pullRequests += year.pullRequests;
-    sum.reviews += year.reviews;
-    sum.repositories += year.repositories;
-    sum.restricted += year.restricted;
-  }
-  return sum;
-}
+import type { DayCount } from "./data.ts";
 
 /** Days with a date from `from` to `to`, both inclusive ("YYYY-MM-DD"). */
 export function daysInRange(days: DayCount[], from: string, to: string): DayCount[] {

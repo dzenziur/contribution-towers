@@ -1,12 +1,12 @@
 // Turns raw GraphQL responses into the shape of data.json. Pure functions: no network, no clock, no files.
 
-import type { DayCount, RepositoryActivity, Totals, YearTotals } from "../core/data.ts";
+import type { DayCount, RepositoryActivity, Totals } from "../core/data.ts";
 import { dateOf } from "./windows.ts";
 import { MAX_REPOSITORIES } from "./queries.ts";
-import type { RawRepositoryActivityResponse, RawYearSummaryResponse } from "./raw.ts";
+import type { RawRepositoryActivityResponse, RawSummaryResponse } from "./raw.ts";
 
-/** Totals and calendar days of one summary response; `what` names the period in the error message. */
-export function normalizeSummary(what: string, raw: RawYearSummaryResponse): { totals: Totals; days: DayCount[] } {
+/** The login, totals and calendar days of one summary response; `what` names the period in the error message. */
+export function normalizeSummary(what: string, raw: RawSummaryResponse): { login: string; totals: Totals; days: DayCount[] } {
   if (raw.user === null) {
     throw new Error(`No data for ${what}: the user was not found`);
   }
@@ -18,6 +18,7 @@ export function normalizeSummary(what: string, raw: RawYearSummaryResponse): { t
     }
   }
   return {
+    login: raw.user.login,
     totals: {
       total: c.contributionCalendar.totalContributions,
       commits: c.totalCommitContributions,
@@ -31,24 +32,14 @@ export function normalizeSummary(what: string, raw: RawYearSummaryResponse): { t
   };
 }
 
-export function normalizeYear(year: number, raw: RawYearSummaryResponse): { totals: YearTotals; days: DayCount[] } {
-  const { totals, days } = normalizeSummary(`year ${year}`, raw);
-  return { totals: { year, ...totals }, days };
-}
-
 /**
- * Joins the days of several years into one ascending list.
- * A calendar year's weeks can start in the previous year and end in the next, so the same date may
- * appear twice; the first one wins. Days after `today` ("YYYY-MM-DD") are dropped.
+ * The days of the period as one ascending list without duplicates, from `from` to `today`, both inclusive
+ * ("YYYY-MM-DD"). GitHub's calendar is made of whole weeks, so it can reach back before `from` and forward past `today`.
  */
-export function mergeDays(lists: DayCount[][], today: string): DayCount[] {
+export function daysWithin(days: DayCount[], from: string, today: string): DayCount[] {
   const byDate = new Map<string, DayCount>();
-  for (const list of lists) {
-    for (const day of list) {
-      if (day.date <= today && !byDate.has(day.date)) {
-        byDate.set(day.date, day);
-      }
-    }
+  for (const day of days) {
+    if (day.date >= from && day.date <= today && !byDate.has(day.date)) byDate.set(day.date, day);
   }
   return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

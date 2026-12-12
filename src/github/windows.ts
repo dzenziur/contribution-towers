@@ -7,13 +7,6 @@ export interface Window {
   to: string;
 }
 
-/** The whole calendar year in UTC; for the current year the end is `now`. */
-export function yearWindow(year: number, now: Date): Window {
-  const start = Date.UTC(year, 0, 1);
-  const end = Math.min(Date.UTC(year, 11, 31, 23, 59, 59), now.getTime());
-  return { from: new Date(start).toISOString(), to: new Date(end).toISOString() };
-}
-
 /**
  * The last `days` days up to `now`, cut into `parts` windows that do not overlap.
  * With 365 days in 4 parts every window is about 91 days, so one repository has at most ~92 contribution

@@ -2,7 +2,7 @@
 // Pure types, no Node or DOM APIs, so the same file can be imported by the browser code later.
 // Bump DATA_VERSION whenever a field changes in a way that old readers cannot handle.
 
-export const DATA_VERSION = 1;
+export const DATA_VERSION = 2;
 
 /** One calendar day with the number of contributions GitHub counted for it. `date` is "YYYY-MM-DD". */
 export interface DayCount {
@@ -22,11 +22,6 @@ export interface Totals {
   repositories: number;
   /** Contributions to private repositories that GitHub reports only as a number. */
   restricted: number;
-}
-
-/** Totals for one calendar year. */
-export interface YearTotals extends Totals {
-  year: number;
 }
 
 export interface LanguageShare {
@@ -54,9 +49,7 @@ export interface ContributionData {
   login: string;
   /** ISO 8601 timestamp of the fetch. */
   generatedAt: string;
-  /** One entry per year the user has contributions in, ascending. */
-  years: YearTotals[];
-  /** Every day with a count, all years, ascending and without duplicates. Days after the fetch are left out. */
+  /** Every day of `activityRange` with its count, ascending and without duplicates. */
   days: DayCount[];
   /** The period `recent` and `repositories` cover (the last 12 months): "YYYY-MM-DD" bounds, inclusive. */
   activityRange: { from: string; to: string };

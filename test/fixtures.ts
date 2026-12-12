@@ -1,24 +1,21 @@
 // Fictional data for the tests. "octo-example" is not a real account, and the repositories do not exist.
 // Builders produce raw GraphQL responses in the exact shape GitHub sends (see src/github/raw.ts).
 
-import type { ContributionData } from "../src/core/data.ts";
+import { DATA_VERSION, type ContributionData } from "../src/core/data.ts";
 import { addDays } from "../src/core/dates.ts";
-import type { RawRepositoryActivityResponse, RawRepositoryContribution, RawYearSummaryResponse, RawYearsResponse } from "../src/github/raw.ts";
+import type { RawRepositoryActivityResponse, RawRepositoryContribution, RawSummaryResponse } from "../src/github/raw.ts";
 
 export const LOGIN = "octo-example";
 
-export function yearsResponse(years: number[]): RawYearsResponse {
-  return { user: { login: LOGIN, contributionsCollection: { contributionYears: years } } };
-}
-
 /** A calendar made of the given days, grouped into weeks of at most seven. */
-export function yearSummary(days: { date: string; count: number }[], extra: Partial<{ commits: number; restricted: number }> = {}): RawYearSummaryResponse {
+export function summaryResponse(days: { date: string; count: number }[], extra: Partial<{ commits: number; restricted: number }> = {}): RawSummaryResponse {
   const weeks = [];
   for (let i = 0; i < days.length; i += 7) {
     weeks.push({ contributionDays: days.slice(i, i + 7).map((d) => ({ date: d.date, contributionCount: d.count })) });
   }
   return {
     user: {
+      login: LOGIN,
       contributionsCollection: {
         restrictedContributionsCount: extra.restricted ?? 0,
         totalCommitContributions: extra.commits ?? 0,
@@ -67,10 +64,9 @@ export function sampleData(overrides: Partial<ContributionData> = {}): Contribut
   const days = Array.from({ length: 366 }, (_, i) => ({ date: addDays(from, i), count: i % 5 === 0 ? 0 : (i * 7) % 11 }));
   const commitDays = days.filter((d) => d.count > 0).map((d) => ({ date: d.date, count: d.count }));
   return {
-    version: 1,
+    version: DATA_VERSION,
     login: LOGIN,
     generatedAt: `${to}T12:00:00.000Z`,
-    years: [],
     days,
     activityRange: { from, to },
     recent: { total: days.reduce((s, d) => s + d.count, 0), commits: 300, issues: 4, pullRequests: 20, reviews: 7, repositories: 3, restricted: 0 },

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mergeDays, mergeRepositories, normalizeSummary, normalizeYear } from "../src/github/normalize.ts";
-import { activity, repo, yearSummary } from "./fixtures.ts";
+import { daysWithin, mergeRepositories, normalizeSummary } from "../src/github/normalize.ts";
+import { activity, repo, summaryResponse } from "./fixtures.ts";
 
-describe("normalizeYear", () => {
-  it("maps totals and flattens the weeks into days", () => {
-    const raw = yearSummary(
+describe("normalizeSummary", () => {
+  it("maps the login and totals and flattens the weeks into days", () => {
+    const raw = summaryResponse(
       [
         { date: "2025-01-01", count: 2 },
         { date: "2025-01-02", count: 0 },
@@ -13,50 +13,59 @@ describe("normalizeYear", () => {
       ],
       { commits: 6, restricted: 1 },
     );
-    const { totals, days } = normalizeYear(2025, raw);
+    const { login, totals, days } = normalizeSummary("a test period", raw);
 
-    assert.deepEqual(totals, { year: 2025, total: 7, commits: 6, issues: 1, pullRequests: 2, reviews: 3, repositories: 4, restricted: 1 });
+    assert.equal(login, "octo-example");
+    assert.deepEqual(totals, { total: 7, commits: 6, issues: 1, pullRequests: 2, reviews: 3, repositories: 4, restricted: 1 });
     assert.equal(days.length, 3);
     assert.deepEqual(days[2], { date: "2025-01-09", count: 5 });
   });
 
-  it("throws when the user is missing", () => {
-    assert.throws(() => normalizeYear(2025, { user: null }), /year 2025.*not found/);
+  it("throws, naming the period, when the user is missing", () => {
     assert.throws(() => normalizeSummary("the last 12 months", { user: null }), /the last 12 months.*not found/);
   });
 
-  it("gives summary totals without a year", () => {
-    const { totals } = normalizeSummary("a test period", yearSummary([{ date: "2025-01-01", count: 2 }], { commits: 2 }));
+  it("gives totals without a year", () => {
+    const { totals } = normalizeSummary("a test period", summaryResponse([{ date: "2025-01-01", count: 2 }], { commits: 2 }));
     assert.equal(totals.total, 2);
     assert.ok(!("year" in totals));
   });
 
-  it("handles a year without any contributions", () => {
-    const { totals, days } = normalizeYear(2025, yearSummary([]));
+  it("handles a period without any contributions", () => {
+    const { totals, days } = normalizeSummary("a test period", summaryResponse([]));
     assert.equal(totals.total, 0);
     assert.deepEqual(days, []);
   });
 });
 
-describe("mergeDays", () => {
-  it("sorts ascending and keeps the first copy of a date that appears in two years", () => {
-    const merged = mergeDays(
+describe("daysWithin", () => {
+  it("sorts ascending and drops the days before the start and after today", () => {
+    const kept = daysWithin(
       [
-        [{ date: "2025-12-31", count: 1 }, { date: "2026-01-01", count: 9 }],
-        [{ date: "2025-12-30", count: 4 }, { date: "2026-01-01", count: 2 }],
+        { date: "2026-06-03", count: 3 },
+        { date: "2026-05-30", count: 9 }, // the calendar's first week reaches back before the period
+        { date: "2026-06-01", count: 1 },
+        { date: "2026-06-02", count: 2 },
+        { date: "2026-06-05", count: 4 }, // the last week reaches forward past today
       ],
       "2026-06-01",
+      "2026-06-03",
     );
-    assert.deepEqual(merged, [
-      { date: "2025-12-30", count: 4 },
-      { date: "2025-12-31", count: 1 },
-      { date: "2026-01-01", count: 9 },
-    ]);
+    assert.deepEqual(kept.map((d) => d.date), ["2026-06-01", "2026-06-02", "2026-06-03"]);
   });
 
-  it("drops days after today", () => {
-    const merged = mergeDays([[{ date: "2026-06-01", count: 1 }, { date: "2026-06-02", count: 1 }]], "2026-06-01");
-    assert.deepEqual(merged.map((d) => d.date), ["2026-06-01"]);
+  it("keeps the first copy of a date that appears twice", () => {
+    const kept = daysWithin([{ date: "2026-06-01", count: 9 }, { date: "2026-06-01", count: 2 }], "2026-06-01", "2026-06-01");
+    assert.deepEqual(kept, [{ date: "2026-06-01", count: 9 }]);
+  });
+
+  it("keeps a period that crosses the new year in order", () => {
+    const kept = daysWithin(
+      [{ date: "2026-01-01", count: 1 }, { date: "2025-12-31", count: 1 }, { date: "2025-12-30", count: 1 }],
+      "2025-12-30",
+      "2026-01-01",
+    );
+    assert.deepEqual(kept.map((d) => d.date), ["2025-12-30", "2025-12-31", "2026-01-01"]);
   });
 });
 

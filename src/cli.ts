@@ -60,8 +60,9 @@ async function main(argv: string[]): Promise<number> {
     const out = values.out ?? "data/data.json";
     const data = await fetchContributionData(createClient({ token }), { login, now: new Date() });
     await writeOutput(out, JSON.stringify(data, null, 2) + "\n");
-    const total = data.years.reduce((sum, y) => sum + y.total, 0);
-    console.log(`Wrote ${out}: ${data.years.length} years, ${total} contributions, ${data.repositories.length} repositories with commits.`);
+    console.log(
+      `Wrote ${out}: ${data.recent.total} contributions from ${data.activityRange.from} to ${data.activityRange.to}, ${data.repositories.length} repositories with commits.`,
+    );
     for (const warning of data.warnings) console.warn(`Warning: ${warning}`);
     return 0;
   }

@@ -1,15 +1,9 @@
 // Shapes of the GraphQL responses, exactly as GitHub sends them. Only the fields our queries ask for.
 // These types are written by hand from the schema, not generated, so the tests use fixtures of this shape.
 
-export interface RawYearsResponse {
+export interface RawSummaryResponse {
   user: {
     login: string;
-    contributionsCollection: { contributionYears: number[] };
-  } | null;
-}
-
-export interface RawYearSummaryResponse {
-  user: {
     contributionsCollection: {
       restrictedContributionsCount: number;
       totalCommitContributions: number;

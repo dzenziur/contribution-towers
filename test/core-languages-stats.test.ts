@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { DayCount, RepositoryActivity, YearTotals } from "../src/core/data.ts";
+import type { DayCount, RepositoryActivity } from "../src/core/data.ts";
 import { estimateLanguages, languageSlices, OTHER_COLOR, type LanguageUsage } from "../src/core/languages.ts";
-import { activeDayCount, bestDay, daysInRange, peakCount, sumTotals } from "../src/core/stats.ts";
+import { activeDayCount, bestDay, daysInRange, peakCount } from "../src/core/stats.ts";
 
 function repository(languages: { name: string; size: number; color?: string | null }[], commitDays: DayCount[]): RepositoryActivity {
   return {
@@ -85,21 +85,6 @@ describe("estimateLanguages", () => {
     const result = estimateLanguages([], [], RANGE);
     assert.equal(result.length, 1);
     assert.equal(result[0]?.other, true);
-  });
-});
-
-function year(y: number, values: Partial<YearTotals>): YearTotals {
-  return { year: y, total: 0, commits: 0, issues: 0, pullRequests: 0, reviews: 0, repositories: 0, restricted: 0, ...values };
-}
-
-describe("sumTotals", () => {
-  it("adds every field over the years", () => {
-    const sum = sumTotals([year(2025, { total: 10, commits: 6, issues: 1, reviews: 2 }), year(2026, { total: 5, commits: 3, pullRequests: 4, repositories: 1, restricted: 2 })]);
-    assert.deepEqual(sum, { total: 15, commits: 9, issues: 1, pullRequests: 4, reviews: 2, repositories: 1, restricted: 2 });
-  });
-
-  it("gives zeros for no years", () => {
-    assert.equal(sumTotals([]).total, 0);
   });
 });
 
