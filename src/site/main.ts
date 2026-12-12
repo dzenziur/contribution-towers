@@ -41,6 +41,13 @@ let selected: LanguageUsage | null = null;
 
 const svg = byId<SVGSVGElement>("scene");
 const info = byId<HTMLElement>("info");
+const help = byId<HTMLButtonElement>("help");
+const helpText = byId<HTMLElement>("helptext");
+
+function setHelp(open: boolean): void {
+  helpText.hidden = !open;
+  help.setAttribute("aria-expanded", String(open));
+}
 // The intro: first the empty calendar fades in (the plate and a flat grey tile for every day), then the towers of the days with
 // contributions rise out of their tiles one after another in date order, day by day. All timings in milliseconds; the animation
 // lengths match the CSS of #scene.intro.
@@ -135,10 +142,6 @@ function draw(): void {
   const { sides, top, bottom } = PAGE_PADDING; // room for the cards above the calendar and for the color key below it
   svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
   plate.setAttribute("points", scene.plate);
-  // The same calendar with every day flat: a tile where a tower will stand.
-  const flat = buildScene(cells.map((c) => ({ ...c, count: 0 })), PAGE_VIEW, () => emptyColor());
-  const flatFaces = (box: { faces: { points: string; fill: string }[] }): string =>
-    box.faces.map((f) => `<polygon fill="${f.fill}" points="${f.points}"/>`).join("");
   // The intro order: the days with contributions in date order, evenly spaced, so every tower has its own moment.
   const towerRank = new Map<number, number>();
   cells.forEach((c, i) => {
@@ -146,9 +149,16 @@ function draw(): void {
   });
   const towerStep = WAVE_SPAN_MS / Math.max(1, towerRank.size - 1);
   // Only while the intro plays: a flat tile under every day with contributions, so there is no gap in the empty calendar.
-  gTiles.innerHTML = svg.classList.contains("intro")
-    ? flat.boxes.filter((b) => (cells[b.index]?.count ?? 0) > 0).map((b) => `<g>${flatFaces(b)}</g>`).join("")
-    : "";
+  if (svg.classList.contains("intro")) {
+    // The same calendar with every day flat: a tile where a tower will stand.
+    const flat = buildScene(cells.map((c) => ({ ...c, count: 0 })), PAGE_VIEW, () => emptyColor());
+    gTiles.innerHTML = flat.boxes
+      .filter((b) => (cells[b.index]?.count ?? 0) > 0)
+      .map((b) => `<g>${b.faces.map((f) => `<polygon fill="${f.fill}" points="${f.points}"/>`).join("")}</g>`)
+      .join("");
+  } else {
+    gTiles.replaceChildren();
+  }
   // Labels come from our own scene code and names come from GitHub, so every text goes through escapeXml.
   gBoxes.innerHTML = scene.boxes
     .map((box) => {
@@ -226,6 +236,10 @@ svg.addEventListener("pointerleave", () => {
   hovered = null;
   refresh();
 });
+help.addEventListener("click", () => setHelp(helpText.hasAttribute("hidden")));
+document.addEventListener("click", (e) => {
+  if (!helpText.hidden && !helpText.contains(e.target as Node) && e.target !== help) setHelp(false); // a click anywhere else closes it
+});
 // A click on a tower selects it and keeps its card open; a click on it again, on the floor, or Esc clears it.
 svg.addEventListener("click", (e) => {
   const index = indexAt(e.target);
@@ -234,6 +248,11 @@ svg.addEventListener("click", (e) => {
   refresh();
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !helpText.hidden) {
+    setHelp(false); // Esc closes the help first and leaves the selection alone
+    help.focus();
+    return;
+  }
   if (e.key === "Escape" && (pinned !== null || pinnedRange !== null)) {
     pinned = null;
     pinnedRange = null;
@@ -253,7 +272,9 @@ dark.addEventListener("change", () => {
  */
 function stat(item: StatItem): string {
   const { name, value, unit, sub, range } = item;
-  const hover = range ? ` data-from="${range.from}" data-to="${range.to}" data-name="${name}" data-label="${sub}" data-kind="${range.kind}" role="button" aria-pressed="false" tabindex="0"` : "";
+  const hover = range
+    ? ` data-from="${range.from}" data-to="${range.to}" data-name="${escapeXml(name)}" data-label="${escapeXml(sub)}" data-kind="${range.kind}" role="button" aria-pressed="false" tabindex="0"`
+    : "";
   return (
     `<div class="stat"${hover}><div class="numrow"><span class="big">${value}</span>${unit ? `<span class="unit">${unit}</span>` : ""}</div>` +
     `<div class="label">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`
@@ -340,7 +361,7 @@ function buildLanguageList(): void {
     button.className = "lang" + (lang.other ? " other" : "");
     button.setAttribute("aria-pressed", "false");
     // The details, on hover: how the estimate is made, or what "Other activity" is.
-    button.title = `${lang.name}: ${amount} on ${days} days` + (lang.other ? `\n${OTHER_HINT}` : " (estimated from repository language shares)");
+    button.title = `${lang.name}: ${amount} on ${days} day${days === 1 ? "" : "s"}` + (lang.other ? `\n${OTHER_HINT}` : " (estimated from repository language shares)");
     // Names come from GitHub, so they are escaped; colors were checked to be #rrggbb in estimateLanguages.
     button.innerHTML =
       `<span class="swatch" style="background:${lang.color}"></span><span class="lname">${escapeXml(lang.name)}</span>` +

@@ -2,6 +2,8 @@
 // the data as JSON, and the bundled script. One self-contained file, no network requests.
 
 import type { ContributionData } from "../core/data.ts";
+import { formatDate } from "../core/dates.ts";
+import { escapeXml } from "../render/escape.ts";
 
 const STYLES = `
 /* The calendar fills the panel; the numbers, the color key and the languages sit in its empty corners (contributions and runs stacked in the upper right, the languages in the lower left, the color key in the lower right). Below 1100px everything stacks. */
@@ -10,9 +12,23 @@ const STYLES = `
 *{box-sizing:border-box}
 body{margin:0;padding:24px 16px;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 main{max-width:1288px;margin:0 auto}
-h1{font-size:22px;margin:0 0 4px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;margin-bottom:14px}
+h1{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:0}
+.side{position:relative}
+#help{width:38px;height:38px;padding:0;border:2px solid var(--accent);border-radius:50%;color:var(--accent);font-size:22px;font-weight:800;line-height:1}
+#help:hover,#help[aria-expanded="true"]{background:var(--accent);color:var(--bg)}
+#helptext{position:absolute;top:100%;right:0;z-index:20;width:min(400px,calc(100vw - 32px));margin-top:8px;padding:16px 20px;border:1px solid var(--border);border-radius:12px;background:var(--bg);box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px;line-height:1.5}
+#helptext[hidden]{display:none}
+#helptext h2{font-size:14px;margin:0 0 6px}
+#helptext h2:not(:first-child){margin-top:14px}
+#helptext p{margin:0}
+#helptext ul{margin:0;padding-left:18px}
+#helptext li+li{margin-top:4px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px;margin:14px 2px 0;font-size:13px;color:var(--muted)}
+.foot a{color:var(--accent);text-decoration:none}
+.foot a:hover{text-decoration:underline}
+
 h2{font-size:17px;font-weight:650;margin:0 0 14px}
-p.sub{margin:0 0 16px;color:var(--muted);font-size:14px}
 button{font:inherit;padding:4px 6px;margin:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--fg);cursor:pointer}
 button:hover{background:rgba(128,128,128,.12)}
 .panel{border:1px solid var(--border);border-radius:12px;background:var(--panel)}
@@ -66,7 +82,7 @@ button.lang[aria-pressed="true"]{border-color:var(--fg);background:rgba(128,128,
 .bar{grid-column:1/-1;height:4px;background:rgba(128,128,128,.2);border-radius:2px;overflow:hidden}
 .bar span{display:block;height:100%}
 .amount{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
-@media (max-width:1100px){#stage,#cards{grid-area:auto}#cards{pointer-events:auto;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));grid-template-rows:none;padding:0}#contributions,#runs,#legend,#langpanel{grid-area:auto;justify-self:start;align-self:start;margin:0}#info{grid-area:auto;position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100% - 24px);margin:0;pointer-events:none}#langpanel{width:auto}#langs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+@media (max-width:1100px){#stage,#cards{grid-area:auto}#cards{pointer-events:auto;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));grid-template-rows:none;padding:0}#contributions,#runs,#legend,#langpanel{grid-area:auto;justify-self:start;align-self:start;margin:0}#info{grid-area:auto;position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100% - 24px);margin:0;pointer-events:none}#langpanel{width:auto}#langs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
 `;
 
 /** JSON that is safe inside <script type="application/json">: "<" can never start a closing tag or a comment. */
@@ -75,18 +91,43 @@ export function jsonForScript(data: ContributionData): string {
 }
 
 export function renderSitePage(data: ContributionData, script: string): string {
+  const login = escapeXml(data.login);
+  const title = `${login}'s Contribution Towers`;
+  const updated = formatDate(data.generatedAt.slice(0, 10), true);
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Contribution calendar</title>
+<title>${title}</title>
 <style>${STYLES}</style>
 </head>
 <body>
 <main>
-  <h1>Contribution calendar</h1>
-  <p class="sub">Hover a day for details. Click a language to light up the days it appears on.</p>
+  <div class="head">
+    <div class="intro">
+      <h1>${title}</h1>
+    </div>
+    <div class="side">
+      <button id="help" type="button" aria-expanded="false" aria-controls="helptext" aria-label="About this page" title="About this page">?</button>
+      <div id="helptext" role="region" aria-label="About this page" hidden>
+        <h2>What this is</h2>
+        <p>GitHub activity over the last year. Each tower is one day: the taller and brighter it is, the more contributions.</p>
+        <h2>What you can do</h2>
+        <ul>
+          <li>Hover a day for details; click it to keep it open (click it again or press Esc to clear).</li>
+          <li>Click a language to light up the days it appears on.</li>
+          <li>Hover or click Busiest day, Longest run or Current run to highlight those days.</li>
+        </ul>
+        <h2>About the data</h2>
+        <ul>
+          <li>Contributions are what GitHub counts on its calendar, such as commits, pull requests, issues, reviews and discussions.</li>
+          <li>Contributions to private repositories are counted but shown only as a number, so they appear under “Other activity”.</li>
+          <li>Languages are estimated from repository language shares.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
   <div id="layout">
     <section id="cards">
       <div id="contributions"></div>
@@ -102,6 +143,9 @@ export function renderSitePage(data: ContributionData, script: string): string {
       <svg id="scene" viewBox="-480 -290 960 560" role="img" aria-label="3D contribution calendar"></svg>
     </div>
   </div>
+  <footer class="foot">
+    <span>Updated ${updated} · <a href="https://github.com/${encodeURIComponent(data.login)}">${login} on GitHub</a></span>
+  </footer>
 </main>
 <script type="application/json" id="data">${jsonForScript(data)}</script>
 <script>${script}</script>

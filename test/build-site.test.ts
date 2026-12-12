@@ -31,8 +31,32 @@ describe("renderSitePage", () => {
     for (const id of ["scene", "cards", "contributions", "runs", "langs", "legend", "info"]) {
       assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
     }
-    assert.doesNotMatch(html, /(src|href)="https?:/);
+    assert.doesNotMatch(html, /src="https?:|<link[^>]*href="https?:/, "nothing is loaded from the network");
     assert.equal(html.match(/<script/g)?.length, 2);
     assert.ok(!html.includes("id=\"reset\""), "the view is fixed, so there is no reset button");
+  });
+
+  it("names the owner in the title, shows the update date and links to the profile", async () => {
+    const data = sampleData();
+    const html = renderSitePage(data, "");
+    assert.match(html, new RegExp(`<h1>${data.login}'s Contribution Towers</h1>`));
+    assert.match(html, /Updated [A-Z][a-z]{2} \d{1,2}, \d{4}/);
+    assert.ok(html.includes(`<a href="https://github.com/${data.login}">${data.login} on GitHub</a>`));
+  });
+
+  it("keeps the help text behind a question mark button and no data note in the page footer", () => {
+    const html = renderSitePage(sampleData(), "");
+    assert.match(html, /<button id="help"[^>]*aria-expanded="false"/);
+    assert.match(html, /<div id="helptext"[^>]* hidden>/);
+    assert.ok(html.includes("shown only as a number"));
+    assert.match(html, /<div id="helptext"[\s\S]*Each tower is one day[\s\S]*<div id="layout">/, "what the page is lives in the help");
+    assert.ok(!/<p class="sub"/.test(html), "no explanation line under the title");
+    assert.ok(!html.includes('class="note"'), "the note lives in the help, not under the calendar");
+  });
+
+  it("escapes the login in the title and the link", async () => {
+    const html = renderSitePage(sampleData({ login: `a"<b>` }), "");
+    assert.ok(!html.includes("<b>"), "no raw tag from the login");
+    assert.ok(html.includes("https://github.com/a%22%3Cb%3E"), "the link is percent-encoded");
   });
 });
