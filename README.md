@@ -9,7 +9,7 @@ A 3D contribution calendar with summary cards for a GitHub profile. A scheduled 
 ## What it shows
 
 - **The calendar.** Every day of the last 12 months is a tower. Its height and color follow the number of contributions: the busiest days are the tallest and have the strongest color.
-- **Key numbers.** Contributions in the last 12 months, active days, the current streak and the longest streak.
+- **Key numbers.** Contributions in the last 12 months, the busiest day, active days, the longest streak and the current streak.
 - **Languages.** An estimate of the languages you worked in, as shares with bars.
 
 ## Two outputs
@@ -18,7 +18,7 @@ A 3D contribution calendar with summary cards for a GitHub profile. A scheduled 
 |---|---|---|
 | File | `readme.svg` | `index.html` |
 | Where | embedded in a README | its own page |
-| Does | shows the calendar, the key numbers and the languages, with a short rise-in animation and a light and a dark theme | the same picture, and a day's details appear when you hover it; a click on a language lights up its days |
+| Does | shows the calendar, the key numbers and the languages, with a short rise-in animation and a light and a dark theme | the same picture with a short intro animation; a day's details appear when you hover it and stay when you click it; a click on a language, on the busiest day or on a streak lights up those days; a help button explains the page |
 
 An image in a README is displayed as a plain picture, so hovering and clicking do nothing there. That is why the image links to the interactive page.
 
