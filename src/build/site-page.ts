@@ -47,6 +47,11 @@ button:hover{background:rgba(128,128,128,.12)}
 #scene.hovering g[data-i]{opacity:.4}
 #scene g[data-i]{transition:opacity .12s}
 #scene g[data-i]{cursor:pointer}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+#scene.intro .plate,#scene.intro #tiles,#scene.intro #boxes g[data-e]{animation:fade .3s ease-out backwards}
+#scene.intro #boxes g[data-i]:not([data-e]){animation:rise .5s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:var(--d)}
+@media (prefers-reduced-motion:reduce){#scene.intro .plate,#scene.intro #boxes g[data-i]{animation:none}}
 #pin,#hover{pointer-events:none}
 #pin g,#hover g{opacity:1!important}
 #pin polygon,#hover polygon{stroke:var(--fg);stroke-width:1;stroke-linejoin:round}

@@ -41,17 +41,27 @@ let selected: LanguageUsage | null = null;
 
 const svg = byId<SVGSVGElement>("scene");
 const info = byId<HTMLElement>("info");
+// The intro: first the empty calendar fades in (the plate and a flat grey tile for every day), then the towers of the days with
+// contributions rise out of their tiles one after another in date order, day by day. All timings in milliseconds; the animation
+// lengths match the CSS of #scene.intro.
+const WAVE_START_MS = 350; // the towers wait for the empty calendar
+const WAVE_SPAN_MS = 2150; // from the first tower to the last one
+const WAVE_RISE_MS = 500;
+
 const MAX_DAY_LANGUAGES = 4; // languages named in the hover card; the rest are left out
 
 const plate = document.createElementNS(SVG_NS, "polygon");
 plate.setAttribute("class", "plate");
+const gTiles = document.createElementNS(SVG_NS, "g"); // grey tiles under the days with contributions; only while the intro plays
+gTiles.setAttribute("id", "tiles");
 const gBoxes = document.createElementNS(SVG_NS, "g");
+gBoxes.setAttribute("id", "boxes");
 const gPin = document.createElementNS(SVG_NS, "g"); // a copy of the pinned (clicked) tower, drawn on top of its neighbors
 gPin.setAttribute("id", "pin");
 const gHover = document.createElementNS(SVG_NS, "g"); // the same for the tower under the pointer
 gHover.setAttribute("id", "hover");
 const gLabels = document.createElementNS(SVG_NS, "g");
-svg.append(plate, gBoxes, gPin, gHover, gLabels);
+svg.append(plate, gTiles, gBoxes, gPin, gHover, gLabels);
 
 let hovered: number | null = null; // index of the cell under the pointer
 let pinned: number | null = null; // index of the clicked cell, kept until it is clicked again
@@ -125,11 +135,29 @@ function draw(): void {
   const { sides, top, bottom } = PAGE_PADDING; // room for the cards above the calendar and for the color key below it
   svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
   plate.setAttribute("points", scene.plate);
+  // The same calendar with every day flat: a tile where a tower will stand.
+  const flat = buildScene(cells.map((c) => ({ ...c, count: 0 })), PAGE_VIEW, () => emptyColor());
+  const flatFaces = (box: { faces: { points: string; fill: string }[] }): string =>
+    box.faces.map((f) => `<polygon fill="${f.fill}" points="${f.points}"/>`).join("");
+  // The intro order: the days with contributions in date order, evenly spaced, so every tower has its own moment.
+  const towerRank = new Map<number, number>();
+  cells.forEach((c, i) => {
+    if (c.count > 0) towerRank.set(i, towerRank.size);
+  });
+  const towerStep = WAVE_SPAN_MS / Math.max(1, towerRank.size - 1);
+  // Only while the intro plays: a flat tile under every day with contributions, so there is no gap in the empty calendar.
+  gTiles.innerHTML = svg.classList.contains("intro")
+    ? flat.boxes.filter((b) => (cells[b.index]?.count ?? 0) > 0).map((b) => `<g>${flatFaces(b)}</g>`).join("")
+    : "";
   // Labels come from our own scene code and names come from GitHub, so every text goes through escapeXml.
   gBoxes.innerHTML = scene.boxes
     .map((box) => {
       const faces = box.faces.map((f) => `<polygon fill="${f.fill}" points="${f.points}"/>`).join("");
-      return `<g data-i="${box.index}" role="img" aria-label="${escapeXml(dayLabels[box.index] ?? "")}">${faces}</g>`;
+      const cell = cells[box.index];
+      // Only a day with contributions is a tower that rises in the intro; an empty day stays a flat tile (marked data-e) that fades in with the plate.
+      const empty = cell === undefined || cell.count === 0;
+      const delay = WAVE_START_MS + (towerRank.get(box.index) ?? 0) * towerStep;
+      return `<g data-i="${box.index}"${empty ? " data-e" : ""} style="--d:${Math.round(delay)}ms" role="img" aria-label="${escapeXml(dayLabels[box.index] ?? "")}">${faces}</g>`;
     })
     .join("");
   const text = (anchor: string, l: { text: string; x: number; y: number }): string =>
@@ -332,4 +360,10 @@ function buildLanguageList(): void {
 buildCards();
 buildLegend();
 buildLanguageList();
+svg.classList.add("intro");
 draw();
+// The class goes away after the wave, so a redraw for a theme or language change does not play it again.
+setTimeout(() => {
+  svg.classList.remove("intro");
+  gTiles.replaceChildren();
+}, WAVE_START_MS + WAVE_SPAN_MS + WAVE_RISE_MS + 200);
