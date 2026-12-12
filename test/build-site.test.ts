@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bundleSite } from "../src/build/bundle.ts";
 import { jsonForScript, renderSitePage } from "../src/build/site-page.ts";
+import { PORTRAIT_MAX_WIDTH } from "../src/render/scene.ts";
 import { sampleData } from "./fixtures.ts";
 
 describe("jsonForScript", () => {
@@ -59,6 +60,13 @@ describe("renderSitePage", () => {
     assert.match(html, /<svg id="scene"[^>]*tabindex="0"[^>]*role="group"[^>]*aria-label="[^"]*arrow keys/);
     assert.match(html, /<div id="info" aria-live="polite">/);
     assert.match(html, /#scene:focus-visible\{outline:/, "the focused calendar has a visible ring");
+  });
+
+  it("has a place for the phone tabs and switches layout at the same width as the upright view", () => {
+    const html = renderSitePage(sampleData(), "");
+    assert.match(html, /<div id="folds"><\/div>/);
+    assert.ok(html.includes(`@media (max-width:${PORTRAIT_MAX_WIDTH}px)`), "the layout and the drawing switch together");
+    assert.match(html, /#contributions\.open,#runs\.open,#langpanel\.open\{display:block\}/, "a folded group is shown only while it is open");
   });
 
   it("escapes the login in the title and the link", async () => {

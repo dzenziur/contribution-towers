@@ -2,6 +2,7 @@
 //   node src/cli.ts fetch <login> [--out data/data.json]     download contribution data (needs GITHUB_TOKEN)
 //   node src/cli.ts svg [--data data/data.json] [--out dist/readme.svg]     the image for a profile README
 //   node src/cli.ts site [--data data/data.json] [--out dist/index.html]    the interactive page
+//   node src/cli.ts preview [--page dist/index.html] [--out dist/preview.html]    the page in phone and tablet frames, light and dark
 // The token comes from the GITHUB_TOKEN environment variable; it is never read from a file or an argument,
 // so it cannot end up in shell history or in the repository.
 
@@ -13,13 +14,15 @@ import { DATA_VERSION } from "./core/data.ts";
 import { createClient } from "./github/client.ts";
 import { fetchContributionData } from "./github/fetch-data.ts";
 import { bundleSite } from "./build/bundle.ts";
+import { renderPreview } from "./build/preview.ts";
 import { renderSitePage } from "./build/site-page.ts";
 import { MAX_SVG_BYTES, renderReadmeSvg } from "./render/readme-svg.ts";
 
 const USAGE = `Usage:
   node src/cli.ts fetch <login> [--out data/data.json]
   node src/cli.ts svg [--data data/data.json] [--out dist/readme.svg]
-  node src/cli.ts site [--data data/data.json] [--out dist/index.html]`;
+  node src/cli.ts site [--data data/data.json] [--out dist/index.html]
+  node src/cli.ts preview [--page dist/index.html] [--out dist/preview.html]`;
 
 async function writeOutput(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -44,7 +47,7 @@ async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { out: { type: "string" }, data: { type: "string", default: "data/data.json" } },
+    options: { out: { type: "string" }, data: { type: "string", default: "data/data.json" }, page: { type: "string", default: "dist/index.html" } },
   });
   const [command, login] = positionals;
 
@@ -76,6 +79,20 @@ async function main(argv: string[]): Promise<number> {
   if (command === "site") {
     const out = values.out ?? "dist/index.html";
     const html = renderSitePage(await readData(values.data), await bundleSite());
+    await writeOutput(out, html);
+    console.log(`Wrote ${out}: ${Buffer.byteLength(html)} bytes.`);
+    return 0;
+  }
+
+  if (command === "preview") {
+    const out = values.out ?? "dist/preview.html";
+    let page: string;
+    try {
+      page = await readFile(values.page, "utf-8");
+    } catch {
+      throw new Error(`Cannot read ${values.page}. Run the site command first.`);
+    }
+    const html = renderPreview(page);
     await writeOutput(out, html);
     console.log(`Wrote ${out}: ${Buffer.byteLength(html)} bytes.`);
     return 0;

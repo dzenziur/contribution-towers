@@ -22,6 +22,8 @@ A 3D contribution calendar with summary cards for a GitHub profile. A scheduled 
 
 An image in a README is displayed as a plain picture, so hovering and clicking do nothing there. That is why the image links to the interactive page.
 
+The page fits phones and tablets: below 820 px wide the calendar is drawn from a steeper angle so it fills the screen, and on phones the number groups and the languages fold into tabs in its lower left corner.
+
 ## How it works
 
 1. The workflow (weekly, on a manual run, and on every push to `main`) asks the GitHub GraphQL API for your contributions.
@@ -45,6 +47,7 @@ export GITHUB_TOKEN=...            # a token that can read your profile, e.g. fr
 make fetch LOGIN=<your-login>      # writes data/data.json
 make svg                           # writes dist/readme.svg
 make site                          # writes dist/index.html
+make preview                       # writes dist/preview.html: the page in phone and tablet frames, light and dark
 ```
 
 `make check` type-checks the code and `make test` runs the tests. `make help` lists every command.
