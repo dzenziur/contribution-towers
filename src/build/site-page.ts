@@ -5,8 +5,8 @@ import type { ContributionData } from "../core/data.ts";
 
 const STYLES = `
 /* The calendar fills the panel; the numbers, the color key and the languages sit in its empty corners (contributions and runs stacked in the upper right, the languages in the lower left, the color key in the lower right). Below 1100px everything stacks. */
-:root{--bg:#fff;--fg:#1f2328;--muted:#656d76;--border:#d0d7de;--panel:#f6f8fa;--plate:#eaeef2;--accent:#168aad;--stage:radial-gradient(ellipse at 50% 40%,#fff 0%,#eef1f5 100%)}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#8b949e;--border:#30363d;--panel:#161b22;--plate:#161b22;--accent:#76c893;--stage:radial-gradient(ellipse at 50% 40%,#1b2230 0%,#0d1117 100%)}}
+:root{--bg:#fff;--fg:#1f2328;--muted:#656d76;--border:#d0d7de;--panel:#f6f8fa;--plate:#eaeef2;--accent:#168aad;--stage:radial-gradient(ellipse 66% 62% at 50% 50%,rgba(22,138,173,.34) 0%,rgba(22,138,173,.16) 45%,rgba(22,138,173,0) 82%),radial-gradient(ellipse at 50% 40%,#f4f9fc 0%,#e3eaf0 100%)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#8b949e;--border:#30363d;--panel:#161b22;--plate:#161b22;--accent:#76c893;--stage:radial-gradient(ellipse 62% 58% at 50% 50%,rgba(52,160,164,.24) 0%,rgba(52,160,164,.09) 45%,rgba(52,160,164,0) 78%),radial-gradient(ellipse at 50% 40%,#1b2230 0%,#0d1117 100%)}}
 *{box-sizing:border-box}
 body{margin:0;padding:24px 16px;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 main{max-width:1288px;margin:0 auto}
