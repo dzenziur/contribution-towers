@@ -54,6 +54,13 @@ describe("renderSitePage", () => {
     assert.ok(!html.includes('class="note"'), "the note lives in the help, not under the calendar");
   });
 
+  it("can be used with the keyboard: a focusable calendar and a day card that screen readers announce", () => {
+    const html = renderSitePage(sampleData(), "");
+    assert.match(html, /<svg id="scene"[^>]*tabindex="0"[^>]*role="group"[^>]*aria-label="[^"]*arrow keys/);
+    assert.match(html, /<div id="info" aria-live="polite">/);
+    assert.match(html, /#scene:focus-visible\{outline:/, "the focused calendar has a visible ring");
+  });
+
   it("escapes the login in the title and the link", async () => {
     const html = renderSitePage(sampleData({ login: `a"<b>` }), "");
     assert.ok(!html.includes("<b>"), "no raw tag from the login");

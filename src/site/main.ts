@@ -3,17 +3,21 @@
 // The geometry comes from src/render/scene.ts, the same code that draws the README image.
 //
 // The view does not move: no rotation, tilt or zoom, so the picture always looks the way it was designed.
-// Interaction: hover a day for details; click a language to light up the days it appears on (click again to clear).
+// Interaction: hover a day for details, click it to keep it open (the arrow keys move between days, Enter keeps one open);
+// click a language, the busiest day or a run to light up its days (click again to clear). The rules for what is shown
+// live in src/render/selection.ts and src/render/dayinfo.ts, where they are tested.
 
 import type { ContributionData } from "../core/data.ts";
 import { estimateLanguages, type LanguageUsage } from "../core/languages.ts";
 import { daysInRange, peakCount } from "../core/stats.ts";
-import { formatDate } from "../core/dates.ts";
 import { statGroups, type StatItem } from "../core/summary.ts";
 import { parseHex, toHex, type Rgb } from "../render/color.ts";
+import { dayCardHtml, dayLabel, dayLanguages, periodCardHtml } from "../render/dayinfo.ts";
 import { escapeXml } from "../render/escape.ts";
+import { introDelays } from "../render/intro.ts";
 import { rampColor } from "../render/palette.ts";
 import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, type Cell } from "../render/scene.ts";
+import { clearPins, isSelected, moveCursor, NO_SELECTION, pinDay, pinPeriod, viewOf, type Period, type Selection } from "../render/selection.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -55,8 +59,6 @@ const WAVE_START_MS = 350; // the towers wait for the empty calendar
 const WAVE_SPAN_MS = 2150; // from the first tower to the last one
 const WAVE_RISE_MS = 500;
 
-const MAX_DAY_LANGUAGES = 4; // languages named in the hover card; the rest are left out
-
 const plate = document.createElementNS(SVG_NS, "polygon");
 plate.setAttribute("class", "plate");
 const gTiles = document.createElementNS(SVG_NS, "g"); // grey tiles under the days with contributions; only while the intro plays
@@ -70,63 +72,12 @@ gHover.setAttribute("id", "hover");
 const gLabels = document.createElementNS(SVG_NS, "g");
 svg.append(plate, gTiles, gBoxes, gPin, gHover, gLabels);
 
-let hovered: number | null = null; // index of the cell under the pointer
-let pinned: number | null = null; // index of the clicked cell, kept until it is clicked again
-/** A period of days behind a summary card (the busiest day, a run); "day" opens that day's card, "run" a card for the period. */
-interface Period {
-  name: string;
-  label: string;
-  from: string;
-  to: string;
-  kind: "day" | "run";
-}
+let sel: Selection = NO_SELECTION; // what is hovered, focused, clicked: see src/render/selection.ts
 const periods = new Map<HTMLElement, Period>(); // the period behind each summary card
-let hoveredRange: Period | null = null; // the card under the pointer: its days are highlighted
-let pinnedRange: Period | null = null; // the run card that was clicked, kept like a pinned day
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-interface DayLanguage {
-  name: string;
-  color: string;
-  /** Estimated commits (rounded, at least 1); for "Other activity" the number of contributions. */
-  amount: number;
-  other: boolean;
-}
-
-/** The languages of a day, the biggest share first, then what the calendar counted beyond them ("Other activity": issues, pull requests, private work). */
-function dayLanguages(date: string): DayLanguage[] {
-  const named = languages
-    .filter((l) => !l.other && (l.days[date] ?? 0) >= 0.5)
-    .sort((a, b) => (b.days[date] ?? 0) - (a.days[date] ?? 0))
-    .slice(0, MAX_DAY_LANGUAGES)
-    .map((l) => ({ name: l.name, color: l.color, amount: Math.max(1, Math.round(l.days[date] ?? 0)), other: false }));
-  const rest = languages.find((l) => l.other);
-  const restDay = rest?.days[date] ?? 0;
-  return restDay > 0 && rest ? [...named, { name: rest.name, color: rest.color, amount: Math.max(1, Math.round(restDay)), other: true }] : named;
-}
-
-const countText = (cell: Cell): string => (cell.count === 0 ? "No contributions" : `${cell.count} contribution${cell.count === 1 ? "" : "s"}`);
-const dateText = (cell: Cell): string => `${WEEKDAYS[cell.weekday] ?? ""}, ${formatDate(cell.date, true)}`;
-const amountText = (l: DayLanguage): string => (l.other ? `${l.amount}` : `~${l.amount}`);
-
-/** Plain text for screen readers. */
-function dayLabel(cell: Cell): string {
-  const langs = dayLanguages(cell.date).map((l) => `${l.name} ${amountText(l)}`).join(", ");
-  return `${dateText(cell)}: ${countText(cell)}${langs ? ` (${langs}, estimated)` : ""}`;
-}
-
-/** The day card: the date, the count, and the languages of the day. Names come from GitHub, so they are escaped. */
-function dayInfo(cell: Cell, isPinned: boolean): string {
-  const chips = dayLanguages(cell.date)
-    .map((l) => `<span class="chip"><i style="background:${l.color}"></i>${escapeXml(l.name)} ${amountText(l)}</span>`)
-    .join("");
-  const langs = chips ? `<div class="dl">${chips}</div>` : "";
-  const pin = isPinned ? `<div class="pin">Selected. Click it again, or press Esc, to clear.</div>` : "";
-  return `<div class="when"><strong>${dateText(cell)}</strong><span class="count">${countText(cell)}</span></div>${langs}${pin}`;
-}
-
-const dayLabels = cells.map(dayLabel);
+const dayLangs = cells.map((c) => dayLanguages(languages, c.date));
+const dayLabels = cells.map((c, i) => dayLabel(c, dayLangs[i] ?? []));
+const delays = introDelays(cells.map((c) => c.count), WAVE_START_MS, WAVE_SPAN_MS);
 
 /** Normal view: heat colors. With a language selected: that language's days in its color, the rest dimmed. */
 function colorOf(cell: Cell): Rgb {
@@ -142,12 +93,6 @@ function draw(): void {
   const { sides, top, bottom } = PAGE_PADDING; // room for the cards above the calendar and for the color key below it
   svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
   plate.setAttribute("points", scene.plate);
-  // The intro order: the days with contributions in date order, evenly spaced, so every tower has its own moment.
-  const towerRank = new Map<number, number>();
-  cells.forEach((c, i) => {
-    if (c.count > 0) towerRank.set(i, towerRank.size);
-  });
-  const towerStep = WAVE_SPAN_MS / Math.max(1, towerRank.size - 1);
   // Only while the intro plays: a flat tile under every day with contributions, so there is no gap in the empty calendar.
   if (svg.classList.contains("intro")) {
     // The same calendar with every day flat: a tile where a tower will stand.
@@ -166,7 +111,7 @@ function draw(): void {
       const cell = cells[box.index];
       // Only a day with contributions is a tower that rises in the intro; an empty day stays a flat tile (marked data-e) that fades in with the plate.
       const empty = cell === undefined || cell.count === 0;
-      const delay = WAVE_START_MS + (towerRank.get(box.index) ?? 0) * towerStep;
+      const delay = delays[box.index] ?? WAVE_START_MS;
       return `<g data-i="${box.index}"${empty ? " data-e" : ""} style="--d:${Math.round(delay)}ms" role="img" aria-label="${escapeXml(dayLabels[box.index] ?? "")}">${faces}</g>`;
     })
     .join("");
@@ -185,42 +130,31 @@ function copyTowers(group: SVGGElement, indices: number[]): void {
   }
 }
 
-/** The card for a period: what it is, and the contributions on those days. */
-function rangeInfo(range: Period, indices: number[], isPinned: boolean): string {
-  const total = indices.reduce((sum, i) => sum + (cells[i]?.count ?? 0), 0);
-  const pin = isPinned ? `<div class="pin">Selected. Click it again, or press Esc, to clear.</div>` : "";
-  return `<div class="when"><strong>${escapeXml(range.name)}: ${escapeXml(range.label)}</strong><span class="count">${total} contribution${total === 1 ? "" : "s"}</span></div>${pin}`;
+/** What the day card holds for the current selection. */
+function cardHtml(card: ReturnType<typeof viewOf>["card"]): string {
+  if (card.kind === "day") {
+    const cell = cells[card.index];
+    return cell === undefined ? "" : dayCardHtml(cell, dayLangs[card.index] ?? [], card.pinned);
+  }
+  if (card.kind === "period") {
+    const total = card.cells.reduce((sum, i) => sum + (cells[i]?.count ?? 0), 0);
+    return periodCardHtml(card.period.name, card.period.label, total, card.pinned);
+  }
+  return "";
 }
 
-const periodCells = (p: Period): number[] => cells.flatMap((c, i) => (c.date >= p.from && c.date <= p.to ? [i] : []));
-
-/** Whether a summary card is the selected one: its day is the pinned tower, or its run is the pinned run. */
-const isSelected = (p: Period): boolean => (p.kind === "day" ? pinned !== null && cells[pinned]?.date === p.from : pinnedRange === p);
-
-/**
- * Shows the state: the pinned day or run, and what is under the pointer (a tower, or the days of a summary card), get an
- * outline on top and the others fade (CSS class "hovering"). The card shows what the pointer is on, or else the pinned one.
- * A summary card that is already selected shows its selection, not a hover preview.
- */
+/** Shows the selection: the days in `pin` and `hover` get an outline on top and the others fade (CSS class "hovering"). */
 function refresh(): void {
-  const preview = hoveredRange !== null && !isSelected(hoveredRange) ? hoveredRange : null;
-  const previewCells = preview === null ? [] : periodCells(preview);
-  const runCells = pinnedRange === null ? [] : periodCells(pinnedRange);
-  const pinCells = pinned !== null ? [pinned] : runCells;
-  const hover = previewCells.length > 0 ? previewCells : hovered !== null ? [hovered] : [];
-  copyTowers(gPin, pinCells);
-  copyTowers(gHover, hover.filter((i) => !pinCells.includes(i)));
-  svg.classList.toggle("hovering", hover.length > 0 || pinCells.length > 0);
-  for (const el of document.querySelectorAll<HTMLElement>(".stat[data-from]")) {
-    const selected = isSelected(periods.get(el) as Period);
-    el.classList.toggle("pinned", selected);
-    el.setAttribute("aria-pressed", String(selected));
+  const view = viewOf(sel, cells);
+  copyTowers(gPin, view.pin);
+  copyTowers(gHover, view.hover);
+  svg.classList.toggle("hovering", view.dimmed);
+  for (const [el, period] of periods) {
+    const on = isSelected(sel, cells, period);
+    el.classList.toggle("pinned", on);
+    el.setAttribute("aria-pressed", String(on));
   }
-  if (preview !== null && previewCells.length > 0) info.innerHTML = rangeInfo(preview, previewCells, false);
-  else if (hovered !== null && cells[hovered] !== undefined) info.innerHTML = dayInfo(cells[hovered] as Cell, hovered === pinned);
-  else if (pinned !== null && cells[pinned] !== undefined) info.innerHTML = dayInfo(cells[pinned] as Cell, true);
-  else if (pinnedRange !== null && runCells.length > 0) info.innerHTML = rangeInfo(pinnedRange, runCells, true);
-  else info.innerHTML = "";
+  info.innerHTML = cardHtml(view.card);
 }
 
 const indexAt = (target: EventTarget | null): number | null => {
@@ -228,35 +162,45 @@ const indexAt = (target: EventTarget | null): number | null => {
   return g ? Number(g.getAttribute("data-i")) : null;
 };
 
-svg.addEventListener("pointerover", (e) => {
-  hovered = indexAt(e.target);
+/** Changes the selection and shows it. */
+function select(next: Selection): void {
+  sel = next;
   refresh();
-});
-svg.addEventListener("pointerleave", () => {
-  hovered = null;
-  refresh();
-});
+}
+
+svg.addEventListener("pointerover", (e) => select({ ...sel, hovered: indexAt(e.target) }));
+svg.addEventListener("pointerleave", () => select({ ...sel, hovered: null }));
 help.addEventListener("click", () => setHelp(helpText.hasAttribute("hidden")));
 document.addEventListener("click", (e) => {
   if (!helpText.hidden && !helpText.contains(e.target as Node) && e.target !== help) setHelp(false); // a click anywhere else closes it
 });
 // A click on a tower selects it and keeps its card open; a click on it again, on the floor, or Esc clears it.
-svg.addEventListener("click", (e) => {
-  const index = indexAt(e.target);
-  pinned = index === null || index === pinned ? null : index;
-  pinnedRange = null;
-  refresh();
+svg.addEventListener("click", (e) => select(pinDay(sel, indexAt(e.target))));
+// Keyboard: Tab onto the calendar, arrows move by a day (left, right) or a week (up, down), Home and End go to the ends,
+// Enter or Space keeps the day open.
+svg.addEventListener("focus", () => {
+  if (svg.matches(":focus-visible") && sel.cursor === null) select({ ...sel, cursor: sel.pinned ?? Math.max(0, cells.length - 1) });
 });
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !helpText.hidden) {
-    setHelp(false); // Esc closes the help first and leaves the selection alone
-    help.focus();
+svg.addEventListener("blur", () => select({ ...sel, cursor: null }));
+svg.addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && sel.cursor !== null) {
+    e.preventDefault();
+    select(pinDay(sel, sel.cursor));
     return;
   }
-  if (e.key === "Escape" && (pinned !== null || pinnedRange !== null)) {
-    pinned = null;
-    pinnedRange = null;
-    refresh();
+  const next = moveCursor(sel.cursor, e.key, cells.length);
+  if (next !== undefined) {
+    e.preventDefault();
+    select({ ...sel, cursor: next });
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!helpText.hidden) {
+    setHelp(false); // Esc closes the help first and leaves the selection alone
+    help.focus();
+  } else if (sel.pinned !== null || sel.pinnedPeriod !== null) {
+    select(clearPins(sel));
   }
 });
 dark.addEventListener("change", () => {
@@ -296,35 +240,11 @@ function buildCards(): void {
       kind: el.dataset.kind === "day" ? "day" : "run",
     };
     periods.set(el, period);
-    const toggle = (): void => {
-      const inside = periodCells(period);
-      if (inside.length === 0) return; // the days are outside the calendar
-      if (period.kind === "day") {
-        const index = inside[0] as number;
-        pinned = pinned === index ? null : index;
-        pinnedRange = null;
-      } else {
-        pinnedRange = pinnedRange === period ? null : period;
-        pinned = null;
-      }
-      refresh();
-    };
-    el.addEventListener("pointerenter", () => {
-      hoveredRange = period;
-      refresh();
-    });
-    el.addEventListener("pointerleave", () => {
-      hoveredRange = null;
-      refresh();
-    });
-    el.addEventListener("focus", () => {
-      hoveredRange = period;
-      refresh();
-    });
-    el.addEventListener("blur", () => {
-      hoveredRange = null;
-      refresh();
-    });
+    const toggle = (): void => select(pinPeriod(sel, cells, period));
+    el.addEventListener("pointerenter", () => select({ ...sel, hoveredPeriod: period }));
+    el.addEventListener("pointerleave", () => select({ ...sel, hoveredPeriod: null }));
+    el.addEventListener("focus", () => select({ ...sel, hoveredPeriod: period }));
+    el.addEventListener("blur", () => select({ ...sel, hoveredPeriod: null }));
     el.addEventListener("click", toggle);
     el.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {

@@ -61,6 +61,7 @@ button:hover{background:rgba(128,128,128,.12)}
 #info .chip i{width:9px;height:9px;border-radius:50%}
 #info .pin{margin-top:6px;font-size:12px;color:var(--muted)}
 #scene.hovering g[data-i]{opacity:.4}
+#scene:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 #scene g[data-i]{transition:opacity .12s}
 #scene g[data-i]{cursor:pointer}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -132,7 +133,7 @@ export function renderSitePage(data: ContributionData, script: string): string {
     <section id="cards">
       <div id="contributions"></div>
       <div id="runs"></div>
-      <div id="info"></div>
+      <div id="info" aria-live="polite"></div>
       <div id="legend"></div>
       <section id="langpanel" class="box">
         <h2>Languages</h2>
@@ -140,7 +141,7 @@ export function renderSitePage(data: ContributionData, script: string): string {
       </section>
     </section>
     <div id="stage" class="panel">
-      <svg id="scene" viewBox="-480 -290 960 560" role="img" aria-label="3D contribution calendar"></svg>
+      <svg id="scene" viewBox="-480 -290 960 560" tabindex="0" role="group" aria-label="3D contribution calendar. Use the arrow keys to move between days and Enter to keep a day open."></svg>
     </div>
   </div>
   <footer class="foot">
