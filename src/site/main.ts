@@ -16,8 +16,8 @@ import { dayCardHtml, dayLabel, dayLanguages, periodCardHtml } from "../render/d
 import { escapeXml } from "../render/escape.ts";
 import { introDelays } from "../render/intro.ts";
 import { rampColor } from "../render/palette.ts";
-import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, type Cell } from "../render/scene.ts";
-import { clearPins, isSelected, moveCursor, NO_SELECTION, pinDay, pinPeriod, viewOf, type Period, type Selection } from "../render/selection.ts";
+import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, PORTRAIT_MAX_WIDTH, PORTRAIT_PADDING, PORTRAIT_VIEW, type Cell } from "../render/scene.ts";
+import { activeFolds, clearPins, foldAction, isSelected, moveCursor, NO_SELECTION, pinDay, pinPeriod, viewOf, type FoldState, type Period, type Selection } from "../render/selection.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -34,6 +34,8 @@ const peak = peakCount(rangeDays);
 const languages = estimateLanguages(data.repositories, data.days, data.activityRange);
 
 const dark = window.matchMedia("(prefers-color-scheme: dark)");
+// Upright screens get a taller view of the calendar; the layout in site-page.ts switches at the same width.
+const upright = window.matchMedia(`(max-width:${PORTRAIT_MAX_WIDTH}px)`);
 /** The color of a day with `count` contributions, from the ramp of the current theme. */
 const heat = (count: number): Rgb => rampColor(dark.matches ? "dark" : "light", count, peak);
 const emptyColor = (): Rgb => (dark.matches ? [33, 38, 45] : [208, 215, 222]);
@@ -88,15 +90,16 @@ function colorOf(cell: Cell): Rgb {
 
 /** Draws the whole scene. It runs once at start and again when the selected language or the theme changes. */
 function draw(): void {
-  const scene = buildScene(cells, PAGE_VIEW, colorOf);
+  const view = upright.matches ? PORTRAIT_VIEW : PAGE_VIEW;
+  const scene = buildScene(cells, view, colorOf);
   const { minX, minY, maxX, maxY } = scene.bounds;
-  const { sides, top, bottom } = PAGE_PADDING; // room for the cards above the calendar and for the color key below it
+  const { sides, top, bottom } = upright.matches ? PORTRAIT_PADDING : PAGE_PADDING; // room for the cards above the calendar and for the color key below it
   svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
   plate.setAttribute("points", scene.plate);
   // Only while the intro plays: a flat tile under every day with contributions, so there is no gap in the empty calendar.
   if (svg.classList.contains("intro")) {
     // The same calendar with every day flat: a tile where a tower will stand.
-    const flat = buildScene(cells.map((c) => ({ ...c, count: 0 })), PAGE_VIEW, () => emptyColor());
+    const flat = buildScene(cells.map((c) => ({ ...c, count: 0 })), view, () => emptyColor());
     gTiles.innerHTML = flat.boxes
       .filter((b) => (cells[b.index]?.count ?? 0) > 0)
       .map((b) => `<g>${b.faces.map((f) => `<polygon fill="${f.fill}" points="${f.points}"/>`).join("")}</g>`)
@@ -155,6 +158,7 @@ function refresh(): void {
     el.setAttribute("aria-pressed", String(on));
   }
   info.innerHTML = cardHtml(view.card);
+  syncFolds();
 }
 
 const indexAt = (target: EventTarget | null): number | null => {
@@ -203,6 +207,7 @@ document.addEventListener("keydown", (e) => {
     select(clearPins(sel));
   }
 });
+upright.addEventListener("change", draw); // a turned device or a resized window
 dark.addEventListener("change", () => {
   draw(); // the empty-day, dimmed and ramp colors depend on the theme
   buildLegend();
@@ -255,6 +260,60 @@ function buildCards(): void {
   }
 }
 
+// ---- Folded groups (phones) ----
+// On phones the two number groups and the languages are folded into three tabs. Only one is open at a time. A group opens by itself
+// when something in it becomes selected and folds again when that is cleared; a tap on its tab opens or folds it by hand.
+
+const FOLDS: { id: keyof FoldState; label: string; group: string }[] = [
+  { id: "contributions", label: "Contributions", group: "contributions" },
+  { id: "runs", label: "Runs", group: "runs" },
+  { id: "languages", label: "Languages", group: "langpanel" },
+];
+let openFold: keyof FoldState | null = null;
+let foldActive: FoldState = { contributions: false, runs: false, languages: false };
+const foldButtons = new Map<keyof FoldState, HTMLButtonElement>();
+
+function renderFolds(): void {
+  byId<HTMLElement>("folds").classList.toggle("has-open", openFold !== null); // the other tabs step aside while a group is open
+  for (const { id, group } of FOLDS) {
+    byId<HTMLElement>(group).classList.toggle("open", openFold === id);
+    const button = foldButtons.get(id);
+    if (!button) continue;
+    button.setAttribute("aria-expanded", String(openFold === id));
+    button.classList.toggle("active", foldActive[id]);
+  }
+}
+
+/** Opens or folds the groups whose selection just changed, and marks the tabs that hold a selection. */
+function syncFolds(): void {
+  const next = activeFolds(sel, cells, [...periods.values()], selected !== null);
+  for (const { id } of FOLDS) {
+    const action = foldAction(foldActive[id], next[id]);
+    if (action === "open") openFold = id;
+    else if (action === "close" && openFold === id) openFold = null;
+  }
+  foldActive = next;
+  renderFolds();
+}
+
+function buildFolds(): void {
+  const bar = byId<HTMLElement>("folds");
+  for (const { id, label, group } of FOLDS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "fold";
+    button.textContent = label;
+    button.setAttribute("aria-controls", group);
+    button.addEventListener("click", () => {
+      openFold = openFold === id ? null : id;
+      renderFolds();
+    });
+    foldButtons.set(id, button);
+    bar.appendChild(button);
+  }
+  renderFolds();
+}
+
 function buildLegend(): void {
   const top = Math.max(peak, 1);
   const color = (steps: number, i: number): string => toHex(heat(1 + ((top - 1) * i) / (steps - 1)));
@@ -292,6 +351,7 @@ function buildLanguageList(): void {
       buttons.forEach((b) => b.setAttribute("aria-pressed", "false"));
       if (selected) button.setAttribute("aria-pressed", "true");
       draw();
+      syncFolds();
     });
     buttons.push(button);
     list.appendChild(button);
@@ -301,6 +361,7 @@ function buildLanguageList(): void {
 buildCards();
 buildLegend();
 buildLanguageList();
+buildFolds();
 svg.classList.add("intro");
 draw();
 // The class goes away after the wave, so a redraw for a theme or language change does not play it again.

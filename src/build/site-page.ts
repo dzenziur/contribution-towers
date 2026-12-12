@@ -4,6 +4,7 @@
 import type { ContributionData } from "../core/data.ts";
 import { formatDate } from "../core/dates.ts";
 import { escapeXml } from "../render/escape.ts";
+import { PORTRAIT_MAX_WIDTH } from "../render/scene.ts";
 
 const STYLES = `
 /* The calendar fills the panel; the numbers, the color key and the languages sit in its empty corners (contributions and runs stacked in the upper right, the languages in the lower left, the color key in the lower right). Below 1100px everything stacks. */
@@ -39,6 +40,7 @@ button:hover{background:rgba(128,128,128,.12)}
 #scene{width:100%;height:auto;max-height:875px;display:block;user-select:none;background:var(--stage)}
 .plate{fill:var(--plate);stroke:var(--border);stroke-width:1}
 .mlabel{fill:var(--muted);font-size:11px;pointer-events:none}
+#folds{display:none}
 #cards{z-index:1;pointer-events:none;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr auto;gap:8px;padding:20px 24px}
 #contributions{grid-area:1/3;justify-self:end}
 #runs{grid-area:2/3;justify-self:end;align-self:start;margin-top:8px}
@@ -83,7 +85,39 @@ button.lang[aria-pressed="true"]{border-color:var(--fg);background:rgba(128,128,
 .bar{grid-column:1/-1;height:4px;background:rgba(128,128,128,.2);border-radius:2px;overflow:hidden}
 .bar span{display:block;height:100%}
 .amount{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
-@media (max-width:1100px){#stage,#cards{grid-area:auto}#cards{pointer-events:auto;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));grid-template-rows:none;padding:0}#contributions,#runs,#legend,#langpanel{grid-area:auto;justify-self:start;align-self:start;margin:0}#info{grid-area:auto;position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100% - 24px);margin:0;pointer-events:none}#langpanel{width:auto}#langs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+@media (max-width:1100px){#layout{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}#cards{grid-area:auto;pointer-events:auto;display:contents}#stage{grid-area:1/1/2/-1}#legend{grid-area:1/1/2/-1;z-index:1;justify-self:end;align-self:end;margin:0 14px 10px 0}#contributions,#runs,#langpanel{grid-area:auto;justify-self:start;align-self:start;margin:0}#info{grid-area:auto;position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100% - 24px);margin:0;pointer-events:none}#langpanel{width:auto}#langs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+/* Upright screens (phones, tablets): the same composition as on a computer, only smaller. The calendar is drawn from a taller angle (see PORTRAIT_VIEW), so it fills the panel and leaves the corners free: the two number groups in the upper right, the languages in the lower left, the color key in the lower right. */
+@media (max-width:${PORTRAIT_MAX_WIDTH}px){
+#layout{grid-template-columns:minmax(0,1fr)}
+#stage,#cards{grid-area:1/1}
+#cards{pointer-events:none;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr auto;gap:6px;padding:8px}
+#contributions{grid-area:1/3;justify-self:end;align-self:start;margin:0}#runs{grid-area:2/3;justify-self:end;align-self:start;margin:0}
+#langpanel{grid-area:3/1/4/3;justify-self:start;align-self:end;width:auto;padding:10px 12px;border-radius:10px}#langs{grid-template-columns:1fr}
+#legend{grid-area:3/3;justify-self:end;align-self:end;z-index:auto;font-size:12px;gap:5px;margin:0 4px 2px 0}.steps{gap:3px}.step{width:12px;height:12px;border-radius:2px}
+#contributions .box,#runs .box{padding:10px 14px;border-radius:10px}#contributions h2,#runs h2,#langpanel h2{font-size:12px;margin:0 0 6px}
+.stats{gap:14px}.stat[data-from]{margin:-4px -6px;padding:4px 6px}.stat .numrow{gap:4px}.stat .big{font-size:30px}.stat .unit{font-size:12px}.stat .label{font-size:12px;margin-top:2px}.stat .sub{font-size:10px;margin-top:1px;white-space:normal}
+button.lang{font-size:12px;gap:2px 6px;grid-template-columns:10px 1fr auto}.swatch{width:10px;height:10px}.amount{font-size:11px}.bar{height:3px}
+.foot{justify-content:center;text-align:center}
+}
+/* Phones: the calendar fills the width and the day card sits right under it. The number groups and the languages are folded into three small tabs stacked in the calendar's lower left corner; a tab opens its group in their place (the other tabs step aside, the open tab stays as the way to fold it), over the calendar, and choosing something inside it (a day, a run, a language) keeps it open until that is cleared. */
+@media (max-width:560px){
+body{padding:16px 12px}h1{font-size:26px}
+#layout{gap:8px}
+#cards{display:contents;pointer-events:auto}
+#folds{display:flex;flex-direction:column;align-items:flex-start;grid-area:1/1;justify-self:start;align-self:end;gap:6px;margin:8px;z-index:3}
+button.fold{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border:1px solid var(--border);border-radius:999px;background:var(--bg);font-size:12px;font-weight:650;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+button.fold[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+#folds.has-open button.fold:not([aria-expanded="true"]){display:none}
+button.fold.active::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+#contributions,#runs,#langpanel{display:none;grid-area:1/1;justify-self:start;align-self:end;margin:0 8px 48px;z-index:2}
+#contributions.open,#runs.open,#langpanel.open{display:block}
+#contributions .box,#runs .box{padding:10px 14px;border-radius:10px}
+#langpanel.open{width:min(250px,calc(100% - 16px));max-height:calc(100% - 64px);overflow-y:auto;padding:10px 12px;border-radius:10px}
+#legend{grid-area:1/1;justify-self:end;align-self:start;margin:8px 8px 0 0;z-index:2;font-size:10px;gap:4px;pointer-events:none}.step{width:10px;height:10px}
+#info{grid-area:2/1;justify-self:stretch;position:static;transform:none;left:auto;bottom:auto;width:auto;max-width:none;margin:0;z-index:auto;pointer-events:auto;min-height:112px;display:flex;flex-direction:column;justify-content:center}
+#info:empty{display:flex;color:var(--muted);box-shadow:none;font-size:13px}
+#info:empty::before{content:"Tap a day to see its details"}
+}
 `;
 
 /** JSON that is safe inside <script type="application/json">: "<" can never start a closing tag or a comment. */
@@ -131,6 +165,7 @@ export function renderSitePage(data: ContributionData, script: string): string {
   </div>
   <div id="layout">
     <section id="cards">
+      <div id="folds"></div>
       <div id="contributions"></div>
       <div id="runs"></div>
       <div id="info" aria-live="polite"></div>
