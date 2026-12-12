@@ -32,8 +32,21 @@ button:hover{background:rgba(128,128,128,.12)}
 .stat .unit{font-size:18px;font-weight:600;color:var(--accent)}
 .stat .label{font-size:16px;font-weight:650;margin-top:6px}
 .stat .sub{font-size:13px;color:var(--muted);margin-top:3px;white-space:nowrap}
-#info{grid-area:3/2;align-self:end;justify-self:center;font-size:14px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+#info{grid-area:3/1/4/4;align-self:end;justify-self:center;max-width:540px;margin:0 0 16px;padding:10px 16px;border:1px solid var(--border);border-radius:12px;background:var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.08);text-align:center;font-size:14px}
 #info:empty{display:none}
+#info strong{font-size:15px}
+#info .count{margin-left:10px;font-weight:650;color:var(--accent)}
+#info .dl{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin-top:6px;font-size:13px}
+#info .chip{display:inline-flex;align-items:center;gap:5px}
+#info .chip i{width:9px;height:9px;border-radius:2px}
+#info .est{color:var(--muted)}
+#info .pin{margin-top:6px;font-size:12px;color:var(--muted)}
+#scene.hovering g[data-i]{opacity:.4}
+#scene g[data-i]{transition:opacity .12s}
+#scene g[data-i]{cursor:pointer}
+#pin,#hover{pointer-events:none}
+#pin g,#hover g{opacity:1!important}
+#pin polygon,#hover polygon{stroke:var(--fg);stroke-width:1;stroke-linejoin:round}
 #legend{grid-area:3/3;align-self:end;justify-self:end;display:flex;align-items:center;gap:6px;font-size:15px;color:var(--muted);margin:0 24px 16px 0}
 .steps{display:flex;gap:4px}
 .step{width:16.5px;height:16.5px;border-radius:3px}
@@ -45,7 +58,7 @@ button.lang[aria-pressed="true"]{border-color:var(--fg);background:rgba(128,128,
 .bar{grid-column:1/-1;height:4px;background:rgba(128,128,128,.2);border-radius:2px;overflow:hidden}
 .bar span{display:block;height:100%}
 .amount{font-size:13px;color:var(--muted);text-align:right;white-space:nowrap}
-@media (max-width:1100px){#stage,#cards{grid-area:auto}#cards{pointer-events:auto;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));grid-template-rows:none;padding:0}#contributions,#runs,#info,#legend,#langpanel{grid-area:auto;justify-self:start;align-self:start;margin:0}#langpanel{width:auto}#langs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+@media (max-width:1100px){#stage,#cards{grid-area:auto}#cards{pointer-events:auto;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));grid-template-rows:none;padding:0}#contributions,#runs,#legend,#langpanel{grid-area:auto;justify-self:start;align-self:start;margin:0}#info{grid-area:auto;position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100% - 24px);margin:0;pointer-events:none}#langpanel{width:auto}#langs{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
 `;
 
 /** JSON that is safe inside <script type="application/json">: "<" can never start a closing tag or a comment. */
