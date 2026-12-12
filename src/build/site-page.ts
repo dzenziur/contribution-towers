@@ -27,6 +27,10 @@ button:hover{background:rgba(128,128,128,.12)}
 #contributions{grid-area:1/3;justify-self:end}
 #runs{grid-area:2/3;justify-self:end;align-self:start;margin-top:8px}
 .stats{display:flex;gap:34px}
+.stat[data-from]{margin:-6px -8px;padding:6px 8px;border-radius:10px;pointer-events:auto;outline:none;transition:background .12s}
+.stat[data-from]{cursor:pointer}
+.stat[data-from]:hover,.stat[data-from]:focus-visible{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.stat.pinned,.stat.pinned:hover{background:color-mix(in srgb,var(--accent) 24%,transparent);box-shadow:inset 0 0 0 1px var(--accent)}
 .stat .numrow{display:flex;align-items:baseline;gap:8px}
 .stat .big{font-size:48px;font-weight:700;line-height:1.05;color:var(--accent)}
 .stat .unit{font-size:18px;font-weight:600;color:var(--accent)}
@@ -36,10 +40,9 @@ button:hover{background:rgba(128,128,128,.12)}
 #info:empty{display:none}
 #info strong{font-size:15px}
 #info .count{margin-left:10px;font-weight:650;color:var(--accent)}
-#info .dl{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin-top:6px;font-size:13px}
-#info .chip{display:inline-flex;align-items:center;gap:5px}
-#info .chip i{width:9px;height:9px;border-radius:2px}
-#info .est{color:var(--muted)}
+#info .dl{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:8px;font-size:13px}
+#info .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--border);border-radius:999px;background:var(--panel)}
+#info .chip i{width:9px;height:9px;border-radius:50%}
 #info .pin{margin-top:6px;font-size:12px;color:var(--muted)}
 #scene.hovering g[data-i]{opacity:.4}
 #scene g[data-i]{transition:opacity .12s}

@@ -13,6 +13,11 @@ export interface StatItem {
   unit: string;
   /** A date or a date range under the name; empty when there is none. */
   sub: string;
+  /**
+   * The same days as `sub`, as inclusive "YYYY-MM-DD" bounds, for highlighting them on the calendar; absent when `sub` is not
+   * a period of days. `kind` is "day" for one particular day (it opens that day's card) and "run" for a run of days.
+   */
+  range?: { from: string; to: string; kind: "day" | "run" };
 }
 
 export interface StatGroup {
@@ -31,6 +36,7 @@ export function statGroups(data: ContributionData, rangeDays: DayCount[]): StatG
     value: String(s.length),
     unit: s.length === 1 ? "day" : "days",
     sub: s.start && s.end ? formatDateRange(s.start, s.end, year) : "none yet",
+    ...(s.start && s.end ? { range: { from: s.start, to: s.end, kind: "run" as const } } : {}),
   });
   const busiest = bestDay(rangeDays);
   return [
@@ -44,6 +50,7 @@ export function statGroups(data: ContributionData, rangeDays: DayCount[]): StatG
           value: busiest ? String(busiest.count) : "0",
           unit: "",
           sub: busiest ? formatDate(busiest.date, !busiest.date.startsWith(`${year}-`)) : "none yet",
+          ...(busiest ? { range: { from: busiest.date, to: busiest.date, kind: "day" as const } } : {}),
         },
         { name: "Active days", value: String(activeDayCount(rangeDays)), unit: "", sub: "" },
       ],

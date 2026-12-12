@@ -26,6 +26,16 @@ describe("statGroups", () => {
     }
   });
 
+  it("gives the days to highlight for the busiest day and the runs, but not for the total", () => {
+    const [total, busiest] = groups[0]!.items;
+    assert.equal(total!.range, undefined);
+    assert.equal(busiest!.range?.from, busiest!.range?.to);
+    assert.equal(busiest!.range?.kind, "day");
+    for (const run of groups[1]!.items) {
+      if (run.value !== "0") assert.ok(run.range !== undefined && run.range.from <= run.range.to);
+    }
+  });
+
   it("says 'none yet' instead of a date for an account without days", () => {
     const empty = sampleData({ days: [] });
     const g = statGroups(empty, []);

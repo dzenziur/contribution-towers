@@ -9,7 +9,7 @@ import type { ContributionData } from "../core/data.ts";
 import { estimateLanguages, type LanguageUsage } from "../core/languages.ts";
 import { daysInRange, peakCount } from "../core/stats.ts";
 import { formatDate } from "../core/dates.ts";
-import { statGroups } from "../core/summary.ts";
+import { statGroups, type StatItem } from "../core/summary.ts";
 import { parseHex, toHex, type Rgb } from "../render/color.ts";
 import { escapeXml } from "../render/escape.ts";
 import { rampColor } from "../render/palette.ts";
@@ -55,6 +55,17 @@ svg.append(plate, gBoxes, gPin, gHover, gLabels);
 
 let hovered: number | null = null; // index of the cell under the pointer
 let pinned: number | null = null; // index of the clicked cell, kept until it is clicked again
+/** A period of days behind a summary card (the busiest day, a run); "day" opens that day's card, "run" a card for the period. */
+interface Period {
+  name: string;
+  label: string;
+  from: string;
+  to: string;
+  kind: "day" | "run";
+}
+const periods = new Map<HTMLElement, Period>(); // the period behind each summary card
+let hoveredRange: Period | null = null; // the card under the pointer: its days are highlighted
+let pinnedRange: Period | null = null; // the run card that was clicked, kept like a pinned day
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -127,24 +138,51 @@ function draw(): void {
   refresh(); // the boxes were replaced, so the copies of the hovered and the pinned tower and the card are made again
 }
 
-/** Puts a copy of a tower on top of its neighbors, or clears the group when there is none. */
-function copyTower(group: SVGGElement, index: number | null): void {
+/** Puts copies of towers on top of their neighbors, or clears the group when there are none. */
+function copyTowers(group: SVGGElement, indices: number[]): void {
   group.replaceChildren();
-  const g = index === null ? null : gBoxes.querySelector(`g[data-i="${index}"]`);
-  if (g !== null) group.append(g.cloneNode(true));
+  for (const index of indices) {
+    const g = gBoxes.querySelector(`g[data-i="${index}"]`);
+    if (g !== null) group.append(g.cloneNode(true));
+  }
 }
 
+/** The card for a period: what it is, and the contributions on those days. */
+function rangeInfo(range: Period, indices: number[], isPinned: boolean): string {
+  const total = indices.reduce((sum, i) => sum + (cells[i]?.count ?? 0), 0);
+  const pin = isPinned ? `<div class="pin">Selected. Click it again, or press Esc, to clear.</div>` : "";
+  return `<div class="when"><strong>${escapeXml(range.name)}: ${escapeXml(range.label)}</strong><span class="count">${total} contribution${total === 1 ? "" : "s"}</span></div>${pin}`;
+}
+
+const periodCells = (p: Period): number[] => cells.flatMap((c, i) => (c.date >= p.from && c.date <= p.to ? [i] : []));
+
+/** Whether a summary card is the selected one: its day is the pinned tower, or its run is the pinned run. */
+const isSelected = (p: Period): boolean => (p.kind === "day" ? pinned !== null && cells[pinned]?.date === p.from : pinnedRange === p);
+
 /**
- * Shows the state: the pinned tower and the one under the pointer get an outline on top, the others fade (CSS class
- * "hovering"), and the card shows the hovered day, or the pinned one when the pointer is on no tower.
+ * Shows the state: the pinned day or run, and what is under the pointer (a tower, or the days of a summary card), get an
+ * outline on top and the others fade (CSS class "hovering"). The card shows what the pointer is on, or else the pinned one.
+ * A summary card that is already selected shows its selection, not a hover preview.
  */
 function refresh(): void {
-  copyTower(gPin, pinned);
-  copyTower(gHover, hovered !== null && hovered !== pinned ? hovered : null);
-  svg.classList.toggle("hovering", hovered !== null || pinned !== null);
-  const shown = hovered ?? pinned;
-  const cell = shown === null ? undefined : cells[shown];
-  info.innerHTML = cell === undefined ? "" : dayInfo(cell, shown === pinned);
+  const preview = hoveredRange !== null && !isSelected(hoveredRange) ? hoveredRange : null;
+  const previewCells = preview === null ? [] : periodCells(preview);
+  const runCells = pinnedRange === null ? [] : periodCells(pinnedRange);
+  const pinCells = pinned !== null ? [pinned] : runCells;
+  const hover = previewCells.length > 0 ? previewCells : hovered !== null ? [hovered] : [];
+  copyTowers(gPin, pinCells);
+  copyTowers(gHover, hover.filter((i) => !pinCells.includes(i)));
+  svg.classList.toggle("hovering", hover.length > 0 || pinCells.length > 0);
+  for (const el of document.querySelectorAll<HTMLElement>(".stat[data-from]")) {
+    const selected = isSelected(periods.get(el) as Period);
+    el.classList.toggle("pinned", selected);
+    el.setAttribute("aria-pressed", String(selected));
+  }
+  if (preview !== null && previewCells.length > 0) info.innerHTML = rangeInfo(preview, previewCells, false);
+  else if (hovered !== null && cells[hovered] !== undefined) info.innerHTML = dayInfo(cells[hovered] as Cell, hovered === pinned);
+  else if (pinned !== null && cells[pinned] !== undefined) info.innerHTML = dayInfo(cells[pinned] as Cell, true);
+  else if (pinnedRange !== null && runCells.length > 0) info.innerHTML = rangeInfo(pinnedRange, runCells, true);
+  else info.innerHTML = "";
 }
 
 const indexAt = (target: EventTarget | null): number | null => {
@@ -164,11 +202,13 @@ svg.addEventListener("pointerleave", () => {
 svg.addEventListener("click", (e) => {
   const index = indexAt(e.target);
   pinned = index === null || index === pinned ? null : index;
+  pinnedRange = null;
   refresh();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && pinned !== null) {
+  if (e.key === "Escape" && (pinned !== null || pinnedRange !== null)) {
     pinned = null;
+    pinnedRange = null;
     refresh();
   }
 });
@@ -179,10 +219,15 @@ dark.addEventListener("change", () => {
 
 // ---- Cards, legend, languages ----
 
-/** One statistic: a big number (with a small unit), its name and, where it helps, a line below (a date or a date range). */
-function stat(name: string, num: string, unit: string, sub: string): string {
+/**
+ * One statistic: a big number (with a small unit), its name and, where it helps, a line below (a date or a date range).
+ * A statistic that is a period of days can be hovered or focused to highlight those days on the calendar, and clicked to keep them selected.
+ */
+function stat(item: StatItem): string {
+  const { name, value, unit, sub, range } = item;
+  const hover = range ? ` data-from="${range.from}" data-to="${range.to}" data-name="${name}" data-label="${sub}" data-kind="${range.kind}" role="button" aria-pressed="false" tabindex="0"` : "";
   return (
-    `<div class="stat"><div class="numrow"><span class="big">${num}</span>${unit ? `<span class="unit">${unit}</span>` : ""}</div>` +
+    `<div class="stat"${hover}><div class="numrow"><span class="big">${value}</span>${unit ? `<span class="unit">${unit}</span>` : ""}</div>` +
     `<div class="label">${name}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`
   );
 }
@@ -190,8 +235,54 @@ function stat(name: string, num: string, unit: string, sub: string): string {
 /** The numbers are two boxed groups stacked in the calendar's upper right corner: the contributions and the runs of days. */
 function buildCards(): void {
   for (const group of statGroups(data, rangeDays)) {
-    const stats = group.items.map((item) => stat(item.name, item.value, item.unit, item.sub)).join("");
+    const stats = group.items.map(stat).join("");
     byId<HTMLElement>(group.id).innerHTML = `<div class="box"><h2>${group.title}</h2><div class="stats">${stats}</div></div>`;
+  }
+  for (const el of document.querySelectorAll<HTMLElement>(".stat[data-from]")) {
+    const period: Period = {
+      name: el.dataset.name ?? "",
+      label: el.dataset.label ?? "",
+      from: el.dataset.from ?? "",
+      to: el.dataset.to ?? "",
+      kind: el.dataset.kind === "day" ? "day" : "run",
+    };
+    periods.set(el, period);
+    const toggle = (): void => {
+      const inside = periodCells(period);
+      if (inside.length === 0) return; // the days are outside the calendar
+      if (period.kind === "day") {
+        const index = inside[0] as number;
+        pinned = pinned === index ? null : index;
+        pinnedRange = null;
+      } else {
+        pinnedRange = pinnedRange === period ? null : period;
+        pinned = null;
+      }
+      refresh();
+    };
+    el.addEventListener("pointerenter", () => {
+      hoveredRange = period;
+      refresh();
+    });
+    el.addEventListener("pointerleave", () => {
+      hoveredRange = null;
+      refresh();
+    });
+    el.addEventListener("focus", () => {
+      hoveredRange = period;
+      refresh();
+    });
+    el.addEventListener("blur", () => {
+      hoveredRange = null;
+      refresh();
+    });
+    el.addEventListener("click", toggle);
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+    });
   }
 }
 
