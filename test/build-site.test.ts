@@ -54,6 +54,14 @@ describe("renderSitePage", () => {
     assert.ok(!html.includes(" on GitHub</a>"), "no profile link at all");
   });
 
+  it("links to the project and names the license when package.json has them, and says nothing when it has not", () => {
+    const withProject = renderSitePage(sampleData(), "", { url: "https://github.com/octo-example/towers", license: "MIT" });
+    assert.ok(withProject.includes('Made with <a href="https://github.com/octo-example/towers">Contribution Towers</a> · MIT license'));
+    const withoutLicense = renderSitePage(sampleData(), "", { url: "https://github.com/octo-example/towers", license: null });
+    assert.ok(withoutLicense.includes("Contribution Towers</a></span>") && !withoutLicense.includes("license</span>"));
+    assert.ok(!renderSitePage(sampleData(), "").includes("Made with"), "no project info, no note");
+  });
+
   it("keeps the help text behind a question mark button and no data note in the page footer", () => {
     const html = renderSitePage(sampleData(), "");
     assert.match(html, /<button id="help"[^>]*aria-expanded="false"/);

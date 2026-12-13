@@ -4,6 +4,7 @@
 import type { ContributionData } from "../core/data.ts";
 import { formatDate } from "../core/dates.ts";
 import { escapeXml } from "../render/escape.ts";
+import { NO_PROJECT, type ProjectInfo } from "./project.ts";
 import { PORTRAIT_MAX_WIDTH } from "../render/scene.ts";
 
 const STYLES = `
@@ -126,7 +127,7 @@ export function jsonForScript(data: ContributionData): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
-export function renderSitePage(data: ContributionData, script: string): string {
+export function renderSitePage(data: ContributionData, script: string, project: ProjectInfo = NO_PROJECT): string {
   const login = escapeXml(data.login);
   const title = `${login}'s Contribution Towers`;
   const updated = formatDate(data.generatedAt.slice(0, 10), true);
@@ -134,6 +135,10 @@ export function renderSitePage(data: ContributionData, script: string): string {
   const footerText = data.demo
     ? `Updated ${updated} · Demo: fictional data, no real account`
     : `Updated ${updated} · <a href="https://github.com/${encodeURIComponent(data.login)}">${login} on GitHub</a>`;
+  // A link to the project and its license, read from package.json: a copy of the repository keeps pointing to the original.
+  const projectNote = project.url
+    ? `\n    <span>Made with <a href="${escapeXml(project.url)}">Contribution Towers</a>${project.license ? ` · ${escapeXml(project.license)} license` : ""}</span>`
+    : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -188,7 +193,7 @@ export function renderSitePage(data: ContributionData, script: string): string {
     </div>
   </div>
   <footer class="foot">
-    <span>${footerText}</span>
+    <span>${footerText}</span>${projectNote}
   </footer>
 </main>
 <script type="application/json" id="data">${jsonForScript(data)}</script>

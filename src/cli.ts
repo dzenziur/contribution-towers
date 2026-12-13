@@ -10,6 +10,7 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { ContributionData } from "./core/data.ts";
 import { DATA_VERSION } from "./core/data.ts";
@@ -19,6 +20,7 @@ import { createClient } from "./github/client.ts";
 import { fetchContributionData } from "./github/fetch-data.ts";
 import { bundleSite } from "./build/bundle.ts";
 import { renderImagePreview, renderPreview } from "./build/preview.ts";
+import { NO_PROJECT, projectInfo, type ProjectInfo } from "./build/project.ts";
 import { renderSitePage } from "./build/site-page.ts";
 import { MAX_SVG_BYTES, renderReadmeSvg } from "./render/readme-svg.ts";
 
@@ -33,6 +35,15 @@ const USAGE = `Usage:
 async function writeOutput(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content);
+}
+
+/** The project's address and license from package.json, for the page footer; nothing if the file cannot be read. */
+async function readProject(): Promise<ProjectInfo> {
+  try {
+    return projectInfo(JSON.parse(await readFile(fileURLToPath(new URL("../package.json", import.meta.url)), "utf-8")));
+  } catch {
+    return NO_PROJECT;
+  }
 }
 
 async function readData(path: string): Promise<ContributionData> {
@@ -85,7 +96,7 @@ async function main(argv: string[]): Promise<number> {
 
   if (command === "site") {
     const out = values.out ?? "dist/index.html";
-    const html = renderSitePage(await readData(values.data), await bundleSite());
+    const html = renderSitePage(await readData(values.data), await bundleSite(), await readProject());
     await writeOutput(out, html);
     console.log(`Wrote ${out}: ${Buffer.byteLength(html)} bytes.`);
     return 0;
