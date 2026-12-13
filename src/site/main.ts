@@ -16,7 +16,8 @@ import { dayCardHtml, dayLabel, dayLanguages, periodCardHtml } from "../render/d
 import { escapeXml } from "../render/escape.ts";
 import { introDelays } from "../render/intro.ts";
 import { rampColor } from "../render/palette.ts";
-import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, PORTRAIT_MAX_WIDTH, PORTRAIT_PADDING, PORTRAIT_VIEW, type Cell } from "../render/scene.ts";
+import { fitMaxHeight, type Box } from "../render/clearance.ts";
+import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, PORTRAIT_MAX_WIDTH, PORTRAIT_PADDING, PORTRAIT_VIEW, TOWER_MAX_HEIGHT, type Cell, type Scene, type View } from "../render/scene.ts";
 import { activeFolds, clearPins, foldAction, isSelected, moveCursor, NO_SELECTION, pinDay, pinPeriod, viewOf, type FoldState, type Period, type Selection } from "../render/selection.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -89,12 +90,47 @@ function colorOf(cell: Cell): Rgb {
 }
 
 /** Draws the whole scene. It runs once at start and again when the selected language or the theme changes. */
+/** The cards that lie over the calendar, in the units of the scene (what the towers must keep clear of). Cards that are not shown (a folded group on a phone) are left out. */
+function cardsInScene(): Box[] {
+  const matrix = svg.getScreenCTM();
+  if (matrix === null || matrix.a === 0) return [];
+  const inverse = matrix.inverse();
+  const boxes: Box[] = [];
+  for (const element of document.querySelectorAll<HTMLElement>("#contributions .box, #runs .box")) {
+    const r = element.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    const a = new DOMPoint(r.left, r.top).matrixTransform(inverse);
+    const b = new DOMPoint(r.right, r.bottom).matrixTransform(inverse);
+    boxes.push({ left: a.x, top: a.y, right: b.x, bottom: b.y });
+  }
+  return boxes;
+}
+
+/** Builds the scene, sets the view box, and lowers the tallest tower until no tower reaches a card (lowering moves the view box, so it is repeated a few times). */
+function place(view: View, colorFn: (cell: Cell) => Rgb): Scene {
+  const { sides, top, bottom } = upright.matches ? PORTRAIT_PADDING : PAGE_PADDING; // room for the cards above the calendar and for the color key below it
+  let maxHeight = TOWER_MAX_HEIGHT;
+  let scene = buildScene(cells, view, colorFn, maxHeight);
+  for (let pass = 0; pass < 6; pass++) {
+    const { minX, minY, maxX, maxY } = scene.bounds;
+    svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
+    const scale = svg.getScreenCTM()?.a ?? 1; // pixels per scene unit, to keep a gap of 8 pixels
+    const allowed = fitMaxHeight(scene, cells, view, cardsInScene(), 8 / (scale > 0 ? scale : 1));
+    if (allowed >= maxHeight - 0.02) break;
+    maxHeight = allowed;
+    scene = buildScene(cells, view, colorFn, maxHeight);
+  }
+  const { minX, minY, maxX, maxY } = scene.bounds;
+  svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
+  return scene;
+}
+
+let drawnWidth = 0; // the width of the picture when it was last drawn
+
 function draw(): void {
   const view = upright.matches ? PORTRAIT_VIEW : PAGE_VIEW;
-  const scene = buildScene(cells, view, colorOf);
-  const { minX, minY, maxX, maxY } = scene.bounds;
-  const { sides, top, bottom } = upright.matches ? PORTRAIT_PADDING : PAGE_PADDING; // room for the cards above the calendar and for the color key below it
-  svg.setAttribute("viewBox", `${minX - sides} ${minY - top} ${maxX - minX + 2 * sides} ${maxY - minY + top + bottom}`);
+  const scene = place(view, colorOf);
+  drawnWidth = svg.clientWidth;
   plate.setAttribute("points", scene.plate);
   // Only while the intro plays: a flat tile under every day with contributions, so there is no gap in the empty calendar.
   if (svg.classList.contains("intro")) {
@@ -207,6 +243,10 @@ document.addEventListener("keydown", (e) => {
     select(clearPins(sel));
   }
 });
+// The cards keep their size while the picture grows and shrinks with the window, so what they cover changes: fit the towers again.
+new ResizeObserver(() => {
+  if (Math.abs(svg.clientWidth - drawnWidth) >= 2) draw();
+}).observe(svg);
 upright.addEventListener("change", draw); // a turned device or a resized window
 dark.addEventListener("change", () => {
   draw(); // the empty-day, dimmed and ramp colors depend on the theme

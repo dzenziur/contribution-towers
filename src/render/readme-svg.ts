@@ -19,7 +19,8 @@ import { shade, toHex, type Rgb } from "./color.ts";
 import { escapeXml } from "./escape.ts";
 import { loopDelays, loopKeyframes, loopMs, README_LOOP } from "./intro.ts";
 import { rampAt, rampPosition, type Theme } from "./palette.ts";
-import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, type Scene } from "./scene.ts";
+import { fitMaxHeight, type Box } from "./clearance.ts";
+import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, TOWER_MAX_HEIGHT, type Scene, type View } from "./scene.ts";
 
 /** Our own size budget for the image, not a GitHub limit: the README is fetched on every page view. */
 export const MAX_SVG_BYTES = 150_000;
@@ -73,6 +74,8 @@ const textWidth = (text: string, fontSize: number, factor = 0.56): number => tex
 const CARD_PAD = 18;
 const COLUMN_GAP = 26;
 const CARD_HEIGHT = 112;
+/** How much room the towers keep to a card, in picture units. */
+const CARD_CLEARANCE = 6;
 
 /** One card: a title and a row of statistics (number, optional unit, name, optional date line). Returns the markup and its width. */
 function card(group: StatGroup, right: number, y: number): { markup: string; width: number; height: number } {
@@ -104,17 +107,41 @@ export function renderReadmeSvg(data: ContributionData): string {
   const cells = layoutCells(rangeDays);
   const peak = peakCount(rangeDays);
 
+  // The cards in the upper right (contributions, and the runs under them) are laid out first: the towers must keep clear of them.
+  const groups = statGroups(data, rangeDays);
+  let cardsMarkup = "";
+  const cardBoxes: Box[] = [];
+  let y = MARGIN;
+  for (const group of groups) {
+    const c = card(group, WIDTH - MARGIN, y);
+    cardsMarkup += c.markup;
+    cardBoxes.push({ left: WIDTH - MARGIN - c.width, top: y, right: WIDTH - MARGIN, bottom: y + c.height });
+    y += c.height + 10;
+  }
+
   // Fit the scene into the picture the way the page does: measure it, add the room for the cards and the key, scale to fit.
+  // The towers are as tall as they may be without reaching a card; lowering them changes the fit, so it is repeated a few times.
   const level = (count: number): number => Math.round(rampPosition(count, peak) * (LEVELS - 1));
-  const probe = buildScene(cells, PAGE_VIEW, () => EMPTY.light).bounds;
   const { sides, top, bottom } = PAGE_PADDING;
-  const k = Math.min(WIDTH / (probe.maxX - probe.minX + 2 * sides), HEIGHT / (probe.maxY - probe.minY + top + bottom));
-  const view = { ...PAGE_VIEW, scale: PAGE_VIEW.scale * k };
-  const scene: Scene = buildScene(cells, view, () => EMPTY.light);
+  let maxHeight = TOWER_MAX_HEIGHT;
+  let k = 1;
+  let view: View = PAGE_VIEW;
+  let scene: Scene = buildScene(cells, view, () => EMPTY.light, maxHeight);
+  let tx = 0;
+  let ty = 0;
+  for (let pass = 0; pass < 6; pass++) {
+    const probe = buildScene(cells, PAGE_VIEW, () => EMPTY.light, maxHeight).bounds;
+    k = Math.min(WIDTH / (probe.maxX - probe.minX + 2 * sides), HEIGHT / (probe.maxY - probe.minY + top + bottom));
+    view = { ...PAGE_VIEW, scale: PAGE_VIEW.scale * k };
+    scene = buildScene(cells, view, () => EMPTY.light, maxHeight);
+    tx = WIDTH / 2 - (scene.bounds.minX + scene.bounds.maxX) / 2;
+    ty = top * k - scene.bounds.minY;
+    const cardsInScene = cardBoxes.map((b) => ({ left: b.left - tx, right: b.right - tx, top: b.top - ty, bottom: b.bottom - ty }));
+    const allowed = fitMaxHeight(scene, cells, view, cardsInScene, CARD_CLEARANCE);
+    if (allowed >= maxHeight - 0.02) break;
+    maxHeight = allowed;
+  }
   const flat: Scene = buildScene(cells.map((c) => ({ ...c, count: 0 })), view, () => EMPTY.light); // a flat tile for every day
-  const { minX, maxX, minY } = scene.bounds;
-  const tx = WIDTH / 2 - (minX + maxX) / 2;
-  const ty = top * k - minY;
 
   // One CSS rule per (level, face) and theme; the face light is the same for every box, so it is read from the scene.
   // Two layers: a flat grey tile for every day (always there, so the empty calendar shows while the towers are away), and
@@ -156,16 +183,6 @@ export function renderReadmeSvg(data: ContributionData): string {
   };
   const delayRules = [...delaySteps].sort((a, b) => a - b).map((step) => `.d${step}{animation-delay:${-step * DELAY_STEP_MS}ms}`).join("");
   const styles = css({ light: rulesFor("light"), dark: rulesFor("dark") }, delayRules);
-
-  // Cards in the upper right: contributions, and the runs under them
-  const groups = statGroups(data, rangeDays);
-  let cardsMarkup = "";
-  let y = MARGIN;
-  for (const group of groups) {
-    const c = card(group, WIDTH - MARGIN, y);
-    cardsMarkup += c.markup;
-    y += c.height + 10;
-  }
 
   // Languages in the lower left, the same list as on the page: a swatch, the name, the estimated commits and a bar in the language color whose length is the row's share of all contributions.
   // Up to nine languages by name and "Other activity" last; the smaller languages are added to it.

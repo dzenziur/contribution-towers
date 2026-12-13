@@ -168,3 +168,36 @@ describe("the image says the same as the page", () => {
     assert.ok(Math.max(...widths) < 200, "no bar fills the track when the contributions are shared between rows");
   });
 });
+
+describe("the towers in the README image", () => {
+  /** The demo year with four very busy days in a row of weeks, in the middle of the calendar where the Runs card is near. */
+  function withPeaks() {
+    const data = demoData(new Date("2026-12-13T12:00:00Z"));
+    const busy = new Set(["2026-09-06", "2026-09-13", "2026-09-20", "2026-09-27"]); // one weekday row, four weeks in a row
+    const days = data.days.map((d) => (busy.has(d.date) ? { ...d, count: 80 } : d));
+    return { ...data, days };
+  }
+
+  /** Every point of every tower that lies inside a card, in picture units. */
+  function pointsInsideCards(svg: string): number {
+    const [, tx, ty] = /<g transform="translate\(([-\d.]+),([-\d.]+)\)"/.exec(svg) as unknown as [string, string, string] ?? ["", "0", "0"];
+    const cards = [...svg.matchAll(/<rect class="card" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), h: Number(m[4]) }));
+    let inside = 0;
+    for (const m of svg.matchAll(/<polygon class="k\d" points="([^"]+)"/g)) {
+      for (const pair of m[1]!.split(" ")) {
+        const [px, py] = pair.split(",").map(Number) as [number, number];
+        const x = px + Number(tx), y = py + Number(ty);
+        if (cards.some((c) => x > c.x && x < c.x + c.w && y > c.y && y < c.y + c.h)) inside++;
+      }
+    }
+    return inside;
+  }
+
+  it("never reach into a card, even when several very busy days stand near it", () => {
+    assert.equal(pointsInsideCards(renderReadmeSvg(withPeaks())), 0);
+  });
+
+  it("do not reach into a card in the plain demo year either", () => {
+    assert.equal(pointsInsideCards(renderReadmeSvg(demoData(new Date("2026-12-13T12:00:00Z")))), 0);
+  });
+});
