@@ -8,7 +8,7 @@
 // live in src/render/selection.ts and src/render/dayinfo.ts, where they are tested.
 
 import type { ContributionData } from "../core/data.ts";
-import { estimateLanguages, type LanguageUsage } from "../core/languages.ts";
+import { barShares, estimateLanguages, hasNamedLanguage, languageAmount, listedLanguages, NO_LANGUAGE_NOTE, otherActivityHint, type LanguageUsage } from "../core/languages.ts";
 import { daysInRange, peakCount } from "../core/stats.ts";
 import { statGroups, type StatItem } from "../core/summary.ts";
 import { parseHex, toHex, type Rgb } from "../render/color.ts";
@@ -324,28 +324,32 @@ function buildLegend(): void {
   legend.innerHTML = `<span>1</span><span class="steps">${squares}</span><span>${peak}</span>`;
 }
 
-const OTHER_HINT = "Counted by GitHub but not tied to a language: private work, pull requests, and commits in repositories without code.";
 
 function buildLanguageList(): void {
   const list = byId<HTMLElement>("langs");
-  const shown = languages.filter((l) => l.commits > 0);
-  const max = Math.max(1, ...shown.map((l) => l.commits));
+  const shown = listedLanguages(languages).filter((l) => l.commits > 0);
+  const shares = barShares(shown); // the bar of a row is its share of all contributions
+  if (!hasNamedLanguage(shown)) {
+    const note = document.createElement("p");
+    note.className = "langnote";
+    note.textContent = NO_LANGUAGE_NOTE;
+    list.appendChild(note);
+  }
   const buttons: HTMLButtonElement[] = [];
-  for (const lang of shown) {
+  for (const [i, lang] of shown.entries()) {
     const days = Object.keys(lang.days).length;
-    const count = Math.round(lang.commits);
-    const amount = lang.other ? `${count} contribution${count === 1 ? "" : "s"}` : `~${count} commit${count === 1 ? "" : "s"}`;
+    const amount = languageAmount(lang);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "lang" + (lang.other ? " other" : "");
     button.setAttribute("aria-pressed", "false");
     // The details, on hover: how the estimate is made, or what "Other activity" is.
-    button.title = `${lang.name}: ${amount} on ${days} day${days === 1 ? "" : "s"}` + (lang.other ? `\n${OTHER_HINT}` : " (estimated from repository language shares)");
+    button.title = `${lang.name}: ${amount} on ${days} day${days === 1 ? "" : "s"}` + (lang.other ? `\n${otherActivityHint()}` : " (estimated from repository language shares)");
     // Names come from GitHub, so they are escaped; colors were checked to be #rrggbb in estimateLanguages.
     button.innerHTML =
       `<span class="swatch" style="background:${lang.color}"></span><span class="lname">${escapeXml(lang.name)}</span>` +
       `<span class="amount">${amount}</span>` +
-      `<span class="bar"><span style="width:${(lang.commits / max) * 100}%;background:${lang.color}"></span></span>`;
+      `<span class="bar"><span style="width:${(shares[i] ?? 0) * 100}%;background:${lang.color}"></span></span>`;
     button.addEventListener("click", () => {
       selected = selected === lang ? null : lang;
       buttons.forEach((b) => b.setAttribute("aria-pressed", "false"));

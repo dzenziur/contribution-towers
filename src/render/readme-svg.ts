@@ -3,19 +3,21 @@
 // lower left and the color key in the lower right. Pure: data in, string out.
 //
 // What a README image can do (checked on 2026-12-07 against a real repository, see BRIEF.md): CSS animations
-// and prefers-color-scheme work; hover, scripts and links inside the SVG do not. So this picture is static
-// except for a short rise-in animation, and a hint points to the interactive page (the README wraps the
-// whole picture in the link).
+// and prefers-color-scheme work; hover, scripts and links inside the SVG do not. So the only motion is a CSS
+// animation: the empty calendar, then the towers rise one after another, stay, fade out and rise again, a few
+// plays in all (see intro.ts); the last play stays, so the picture ends still. A hint points to the interactive
+// page (the README wraps the whole picture in the link).
 //
 // Colors: the towers use the same ramp per theme as the page (palette.ts). Their fills are CSS rules on a few
 // quantized levels, one set for the light and one for the dark theme, instead of a color on every polygon.
 
 import type { ContributionData } from "../core/data.ts";
-import { estimateLanguages, languageSlices } from "../core/languages.ts";
+import { barShares, estimateLanguages, hasNamedLanguage, languageAmount, listedLanguages, NO_LANGUAGE_NOTE } from "../core/languages.ts";
 import { daysInRange, peakCount } from "../core/stats.ts";
 import { statGroups, type StatGroup } from "../core/summary.ts";
 import { shade, toHex, type Rgb } from "./color.ts";
 import { escapeXml } from "./escape.ts";
+import { loopDelays, loopKeyframes, loopMs, README_LOOP } from "./intro.ts";
 import { rampAt, rampPosition, type Theme } from "./palette.ts";
 import { buildScene, layoutCells, PAGE_PADDING, PAGE_VIEW, type Scene } from "./scene.ts";
 
@@ -25,18 +27,17 @@ export const MAX_SVG_BYTES = 150_000;
 const WIDTH = 880;
 const HEIGHT = 600;
 const MARGIN = 16;
-const MAX_LANGUAGE_SLICES = 6;
 const NAME_CHARS = 18;
 const LEVELS = 24; // the tower colors are quantized to this many steps of the ramp
 const LEGEND_STEPS = 5;
+const DELAY_STEP_MS = 50; // the animation delays of the towers are rounded to this
 const EMPTY: Record<Theme, Rgb> = { light: [208, 215, 222], dark: [33, 38, 45] };
 
 const FONT = `-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif`;
 
 const fix = (n: number): string => n.toFixed(1);
 
-function css(rules: Record<Theme, string>, weeks: number): string {
-  const delays = Array.from({ length: weeks }, (_, w) => `.w${w}{animation-delay:${w * 14}ms}`).join("");
+function css(rules: Record<Theme, string>, delayRules: string): string {
   return `
 :root{--fg:#1f2328;--muted:#656d76;--panel:#f6f8fa;--card:#fff;--border:#d0d7de;--plate:#eaeef2;--track:#e6eaee;--accent:#168aad}
 @media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#8b949e;--panel:#161b22;--card:#0d1117;--border:#30363d;--plate:#161b22;--track:#21262d;--accent:#76c893}}
@@ -51,15 +52,17 @@ text{font-family:${FONT};fill:var(--fg)}
 .sub{font-size:10px;fill:var(--muted)}
 .plate{fill:var(--plate);stroke:var(--border)}
 .lname{font-size:11.5px}
-.lpct{font-size:11px;fill:var(--muted)}
+.lamt{font-size:11px;fill:var(--muted)}
 .track{fill:var(--track)}
 .scale{font-size:13px;fill:var(--muted)}
 .hint{font-size:11px;fill:var(--muted)}
+.g0,.g1,.g2{stop-color:#168aad}
+.g0{stop-opacity:.34}.g1{stop-opacity:.16}.g2{stop-opacity:0}
 ${rules.light}
-@media (prefers-color-scheme:dark){${rules.dark}}
-.b{animation:rise .5s ease-out both}
-${delays}
-@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-color-scheme:dark){.g0,.g1,.g2{stop-color:#34a0a4}.g0{stop-opacity:.24}.g1{stop-opacity:.09}${rules.dark}}
+.b{animation:loop ${loopMs(README_LOOP)}ms linear both}
+${delayRules}
+@keyframes loop{${loopKeyframes(README_LOOP)}}
 @media (prefers-reduced-motion:reduce){.b{animation:none}}
 `.replace(/\n/g, "");
 }
@@ -92,12 +95,6 @@ function card(group: StatGroup, right: number, y: number): { markup: string; wid
   return { markup, width, height: CARD_HEIGHT };
 }
 
-/** "<1%" for a tiny share, otherwise a whole percent. */
-function percentLabel(share: number): string {
-  const percent = Math.round(share * 100);
-  return percent === 0 ? "<1%" : `${percent}%`;
-}
-
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
@@ -112,27 +109,40 @@ export function renderReadmeSvg(data: ContributionData): string {
   const probe = buildScene(cells, PAGE_VIEW, () => EMPTY.light).bounds;
   const { sides, top, bottom } = PAGE_PADDING;
   const k = Math.min(WIDTH / (probe.maxX - probe.minX + 2 * sides), HEIGHT / (probe.maxY - probe.minY + top + bottom));
-  const scene: Scene = buildScene(cells, { ...PAGE_VIEW, scale: PAGE_VIEW.scale * k }, () => EMPTY.light);
+  const view = { ...PAGE_VIEW, scale: PAGE_VIEW.scale * k };
+  const scene: Scene = buildScene(cells, view, () => EMPTY.light);
+  const flat: Scene = buildScene(cells.map((c) => ({ ...c, count: 0 })), view, () => EMPTY.light); // a flat tile for every day
   const { minX, maxX, minY } = scene.bounds;
   const tx = WIDTH / 2 - (minX + maxX) / 2;
   const ty = top * k - minY;
 
   // One CSS rule per (level, face) and theme; the face light is the same for every box, so it is read from the scene.
+  // Two layers: a flat grey tile for every day (always there, so the empty calendar shows while the towers are away), and
+  // the towers of the days with contributions on top, each with its own animation delay.
   const lights = new Map<number, number>();
   const usedLevels = new Set<number>();
   const counts = cells.map((c) => c.count);
-  const boxes = scene.boxes
+  const delays = loopDelays(counts, README_LOOP);
+  const faceMarkup = (faces: Scene["boxes"][number]["faces"], prefix: string): string =>
+    faces
+      .map((f) => {
+        lights.set(f.kind, f.light);
+        return `<polygon class="${prefix}${f.kind}" points="${f.points}"/>`;
+      })
+      .join("");
+  // Under a tower only the top of its tile is drawn: the sides are hidden by the tower and would only add bytes.
+  const tiles = flat.boxes.map((box) => `<g>${faceMarkup(box.faces.filter((f) => f.kind === 0 || (counts[box.index] ?? 0) === 0), "e")}</g>`).join("");
+  // The delays are rounded to a few dozen steps and shared through classes, so that a tower costs a class name, not a style attribute.
+  const delaySteps = new Set<number>();
+  const stepOf = (ms: number): number => Math.round(-ms / DELAY_STEP_MS);
+  const towers = scene.boxes
+    .filter((box) => (counts[box.index] ?? 0) > 0)
     .map((box) => {
-      const empty = counts[box.index] === 0;
       const lv = level(counts[box.index] ?? 0);
-      if (!empty) usedLevels.add(lv);
-      const faces = box.faces
-        .map((f) => {
-          lights.set(f.kind, f.light);
-          return `<polygon class="${empty ? "e" : "k"}${f.kind}" points="${f.points}"/>`;
-        })
-        .join("");
-      return `<g class="b w${cells[box.index]?.week ?? 0}${empty ? "" : ` l${lv}`}">${faces}</g>`;
+      usedLevels.add(lv);
+      const step = stepOf(delays[box.index] ?? 0);
+      delaySteps.add(step);
+      return `<g class="b l${lv} d${step}">${faceMarkup(box.faces, "k")}</g>`;
     })
     .join("");
   const rulesFor = (theme: Theme): string => {
@@ -144,8 +154,8 @@ export function renderReadmeSvg(data: ContributionData): string {
     const steps = Array.from({ length: LEGEND_STEPS }, (_, i) => `.s${i}{fill:${toHex(rampAt(theme, i / (LEGEND_STEPS - 1)))}}`).join("");
     return empty + heat + steps;
   };
-  const weeks = cells.reduce((max, c) => Math.max(max, c.week + 1), 0);
-  const styles = css({ light: rulesFor("light"), dark: rulesFor("dark") }, weeks);
+  const delayRules = [...delaySteps].sort((a, b) => a - b).map((step) => `.d${step}{animation-delay:${-step * DELAY_STEP_MS}ms}`).join("");
+  const styles = css({ light: rulesFor("light"), dark: rulesFor("dark") }, delayRules);
 
   // Cards in the upper right: contributions, and the runs under them
   const groups = statGroups(data, rangeDays);
@@ -157,34 +167,36 @@ export function renderReadmeSvg(data: ContributionData): string {
     y += c.height + 10;
   }
 
-  // Languages in the lower left: a swatch, the name, the share and a bar in the language color
+  // Languages in the lower left, the same list as on the page: a swatch, the name, the estimated commits and a bar in the language color whose length is the row's share of all contributions.
+  // Up to nine languages by name and "Other activity" last; the smaller languages are added to it.
   const languages = estimateLanguages(data.repositories, data.days, data.activityRange);
-  const slices = languageSlices(languages, MAX_LANGUAGE_SLICES);
+  const listed = listedLanguages(languages).filter((l) => l.commits > 0);
+  const shares = barShares(listed); // each bar is the row's share of all contributions, like on the page
   const LANG_W = 200;
   const rowHeight = 25;
-  const rows = Math.max(1, slices.length);
+  const noteRows = hasNamedLanguage(listed) ? 0 : 1; // the note takes the place of one row above the list
+  const rows = Math.max(1, noteRows + listed.length);
   const panelH = 44 + rows * rowHeight + 4;
   const panelX = MARGIN;
   const panelY = HEIGHT - MARGIN - panelH;
   let languageBlock =
     `<rect class="card" x="${panelX}" y="${panelY}" width="${LANG_W + 2 * 16}" height="${panelH}" rx="12"/>` +
-    `<text class="title" x="${panelX + 16}" y="${panelY + 26}">Languages <tspan class="muted" font-weight="400" font-size="11">estimated</tspan></text>`;
-  if (slices.length === 0) {
-    languageBlock += `<text class="lname muted" x="${panelX + 16}" y="${panelY + 50}">No language data</text>`;
-  } else {
-    languageBlock += slices
-      .map((slice, i) => {
-        const ry = panelY + 50 + i * rowHeight;
-        return (
-          `<rect x="${panelX + 16}" y="${ry - 9}" width="9" height="9" rx="2" fill="${slice.color}"/>` +
-          `<text class="lname" x="${panelX + 31}" y="${ry}">${escapeXml(truncate(slice.name, NAME_CHARS))}</text>` +
-          `<text class="lpct" text-anchor="end" x="${panelX + 16 + LANG_W}" y="${ry}">${percentLabel(slice.share)}</text>` +
-          `<rect class="track" x="${panelX + 16}" y="${ry + 4}" width="${LANG_W}" height="3" rx="1.5"/>` +
-          `<rect x="${panelX + 16}" y="${ry + 4}" width="${fix(Math.max(3, slice.share * LANG_W))}" height="3" rx="1.5" fill="${slice.color}"/>`
-        );
-      })
-      .join("");
+    `<text class="title" x="${panelX + 16}" y="${panelY + 26}">Languages</text>`;
+  if (noteRows > 0) {
+    languageBlock += `<text class="lname muted" x="${panelX + 16}" y="${panelY + 50}">${escapeXml(NO_LANGUAGE_NOTE)}</text>`;
   }
+  languageBlock += listed
+    .map((language, i) => {
+      const ry = panelY + 50 + (noteRows + i) * rowHeight;
+      return (
+        `<rect x="${panelX + 16}" y="${ry - 9}" width="9" height="9" rx="2" fill="${language.color}"/>` +
+        `<text class="lname" x="${panelX + 31}" y="${ry}">${escapeXml(truncate(language.name, NAME_CHARS))}</text>` +
+        `<text class="lamt" text-anchor="end" x="${panelX + 16 + LANG_W}" y="${ry}">${languageAmount(language)}</text>` +
+        `<rect class="track" x="${panelX + 16}" y="${ry + 4}" width="${LANG_W}" height="3" rx="1.5"/>` +
+        `<rect x="${panelX + 16}" y="${ry + 4}" width="${fix((shares[i] ?? 0) * LANG_W)}" height="3" rx="1.5" fill="${language.color}"/>`
+      );
+    })
+    .join("");
 
   // Color key in the lower right (five steps, the quietest and the busiest day at the ends), and the hint to the interactive page
   const keyY = HEIGHT - MARGIN - 16;
@@ -207,7 +219,10 @@ export function renderReadmeSvg(data: ContributionData): string {
     `<title>Contribution calendar</title><desc>${escapeXml(description)}</desc>` +
     `<style>${styles}</style>` +
     `<rect class="panel" x="0.5" y="0.5" width="${WIDTH - 1}" height="${HEIGHT - 1}" rx="12"/>` +
-    `<g transform="translate(${fix(tx)},${fix(ty)})"><polygon class="plate" points="${scene.plate}"/>${boxes}</g>` +
+    // The soft glow of the palette color behind the calendar, like the page's; the stop colors are CSS, one set per theme.
+    `<defs><radialGradient id="glow" cx="0.5" cy="0.5" r="0.64"><stop class="g0" offset="0"/><stop class="g1" offset="0.45"/><stop class="g2" offset="0.82"/></radialGradient></defs>` +
+    `<rect x="0.5" y="0.5" width="${WIDTH - 1}" height="${HEIGHT - 1}" rx="12" fill="url(#glow)"/>` +
+    `<g transform="translate(${fix(tx)},${fix(ty)})"><polygon class="plate" points="${scene.plate}"/>${tiles}${towers}</g>` +
     cardsMarkup +
     languageBlock +
     keyMarkup +

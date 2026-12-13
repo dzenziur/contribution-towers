@@ -75,26 +75,58 @@ export function estimateLanguages(
   return [...languages, other];
 }
 
-export interface LanguageSlice {
-  name: string;
-  color: string;
-  /** Share of the estimated commits that have a language, 0..1. The shares of all slices add up to 1. */
-  share: number;
-}
-
-export const OTHER_LANGUAGES_NAME = "Other";
+/** The smallest share a bar is drawn with, so a row with a few commits does not vanish (1.5% is 3 px of the image's 200 px track). */
+export const MIN_BAR_SHARE = 0.015;
 
 /**
- * The languages as pie slices. The `other` entry (activity without language data) is left out: it is not a
- * language. The `max` biggest languages get their own slice; whatever is left is summed into one
- * "Other" slice. Empty when there is no language data.
+ * The share of every row of the list, for its bar: the row's contributions divided by the total of the list, 0 to 1. The rows of the
+ * list add up to what the calendar counted, so a full bar is all the contributions and the bars of the list add up to the whole
+ * track. A row with commits gets at least `MIN_BAR_SHARE`. Both the page and the image draw their bars from this.
  */
-export function languageSlices(languages: LanguageUsage[], max: number): LanguageSlice[] {
+export function barShares(list: LanguageUsage[]): number[] {
+  const total = list.reduce((sum, l) => sum + l.commits, 0);
+  return list.map((l) => (total > 0 && l.commits > 0 ? Math.max(MIN_BAR_SHARE, l.commits / total) : 0));
+}
+
+/** The amount shown next to a language: its estimated commits, or for "Other activity" the contributions that have no language. */
+export function languageAmount(language: LanguageUsage): string {
+  const count = Math.round(language.commits);
+  return language.other ? `${count} contribution${count === 1 ? "" : "s"}` : `~${count} commit${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * The hover text of the "Other activity" row. It is the same for every account and every amount of data: it names no numbers and
+ * no language, only what kind of thing the row holds.
+ */
+export function otherActivityHint(): string {
+  return "Everything not counted under a language in the list: commits to less common languages or to no language at all (text, documentation, configuration), and the other contributions GitHub counts, such as pull requests, issues, reviews and private work.";
+}
+
+/** Shown above the list when no commit could be tied to a language (only issues, reviews and the like, or a new account). */
+export const NO_LANGUAGE_NOTE = "No commits with language data yet";
+
+/** True when at least one real language (not "Other activity") is in the list. When it is false the list shows `NO_LANGUAGE_NOTE`. */
+export function hasNamedLanguage(list: LanguageUsage[]): boolean {
+  return list.some((l) => !l.other && l.commits > 0);
+}
+
+/** How many languages the list on the page shows by name. With "Other activity" that is ten rows at most. */
+export const MAX_LISTED_LANGUAGES = 9;
+
+/**
+ * The rows of the language list on the page. Up to `max` languages are listed by name; with more, the smallest ones do not get
+ * a row of their own: their estimated commits and their days are added to "Other activity", which then also stands for them.
+ * That keeps the card as tall as the calendar. The input is not changed; languages without commits are dropped.
+ */
+export function listedLanguages(languages: LanguageUsage[], max: number = MAX_LISTED_LANGUAGES): LanguageUsage[] {
   const real = languages.filter((l) => !l.other && l.commits > 0).sort((a, b) => b.commits - a.commits);
-  const total = real.reduce((sum, l) => sum + l.commits, 0);
-  if (total <= 0) return [];
-  const slices = real.slice(0, max).map((l) => ({ name: l.name, color: l.color, share: l.commits / total }));
-  const rest = real.slice(max).reduce((sum, l) => sum + l.commits, 0);
-  if (rest > 0) slices.push({ name: OTHER_LANGUAGES_NAME, color: OTHER_COLOR, share: rest / total });
-  return slices;
+  const others = languages.filter((l) => l.other);
+  if (real.length <= max) return [...real, ...others];
+  const folded = real.slice(max);
+  const merged = others.map((entry) => {
+    const days: Record<string, number> = { ...entry.days };
+    for (const language of folded) for (const [date, count] of Object.entries(language.days)) days[date] = (days[date] ?? 0) + count;
+    return { ...entry, commits: entry.commits + folded.reduce((sum, l) => sum + l.commits, 0), days };
+  });
+  return [...real.slice(0, max), ...merged];
 }

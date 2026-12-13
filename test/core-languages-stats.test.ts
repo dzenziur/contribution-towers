@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { DayCount, RepositoryActivity } from "../src/core/data.ts";
-import { estimateLanguages, languageSlices, OTHER_COLOR, type LanguageUsage } from "../src/core/languages.ts";
+import { barShares, estimateLanguages, hasNamedLanguage, languageAmount, listedLanguages, MIN_BAR_SHARE, NO_LANGUAGE_NOTE, OTHER_COLOR, otherActivityHint, type LanguageUsage } from "../src/core/languages.ts";
 import { activeDayCount, bestDay, daysInRange, peakCount } from "../src/core/stats.ts";
 
 function repository(languages: { name: string; size: number; color?: string | null }[], commitDays: DayCount[]): RepositoryActivity {
@@ -115,19 +115,18 @@ describe("language colors", () => {
   });
 });
 
-describe("languageSlices", () => {
-  const usage = (name: string, commits: number, other = false): LanguageUsage => ({ name, color: "#112233", commits, days: {}, other });
+describe("languageAmount", () => {
+  const usage = (commits: number, other = false): LanguageUsage => ({ name: "X", color: "#112233", commits, days: {}, other });
 
-  it("shares add up to one, biggest first, and the rest becomes one Other slice", () => {
-    const slices = languageSlices([usage("A", 1), usage("B", 6), usage("C", 2), usage("D", 1)], 2);
-    assert.deepEqual(slices.map((s) => s.name), ["B", "C", "Other"]);
-    assert.equal(slices.reduce((sum, s) => sum + s.share, 0).toFixed(6), "1.000000");
-    assert.equal(slices[0]?.share, 0.6);
+  it("says estimated commits for a language, rounded, with the singular for one", () => {
+    assert.equal(languageAmount(usage(158.4)), "~158 commits");
+    assert.equal(languageAmount(usage(1.2)), "~1 commit");
+    assert.equal(languageAmount(usage(0.4)), "~0 commits");
   });
 
-  it("leaves out activity without language data and returns nothing when only that exists", () => {
-    assert.deepEqual(languageSlices([usage("Other activity", 5, true)], 5), []);
-    assert.equal(languageSlices([usage("A", 1), usage("Other activity", 5, true)], 5).length, 1);
+  it("says contributions, not commits, for the other activity", () => {
+    assert.equal(languageAmount(usage(178, true)), "178 contributions");
+    assert.equal(languageAmount(usage(1, true)), "1 contribution");
   });
 });
 
@@ -138,5 +137,109 @@ describe("bestDay", () => {
     assert.equal(bestDay(days)?.date, "2026-06-02");
     assert.equal(bestDay([{ date: "2026-06-04", count: 0 }]), null);
     assert.equal(bestDay([]), null);
+  });
+});
+
+
+describe("listedLanguages", () => {
+  const usage = (name: string, commits: number, days: Record<string, number> = {}, other = false): LanguageUsage => ({ name, color: "#112233", commits, days, other });
+  const twelve = Array.from({ length: 12 }, (_, i) => usage(`L${i + 1}`, 120 - i * 10, { [`2026-06-${String(i + 1).padStart(2, "0")}`]: 1 }));
+  const other = usage("Other activity", 50, { "2026-06-30": 2 }, true);
+
+  it("lists every language when there are not more than the limit, biggest first, with the other activity last", () => {
+    const entries = listedLanguages([usage("S", 1), usage("L", 9), other, usage("M", 5)], 9);
+    assert.deepEqual(entries.map((l) => l.name), ["L", "M", "S", "Other activity"]);
+    assert.equal(listedLanguages([...twelve.slice(0, 9), other]).length, 10, "nine languages and the other activity make ten rows");
+    assert.equal(entries.at(-1)?.commits, 50, "the other activity is untouched when nothing is folded");
+  });
+
+  it("keeps the nine biggest by name and has no row of its own for the rest: ten rows at most", () => {
+    const entries = listedLanguages([...twelve, other]);
+    assert.equal(entries.length, 10);
+    assert.deepEqual(entries.slice(0, 9).map((l) => l.name), ["L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "L9"]);
+    assert.equal(entries[9]?.name, "Other activity");
+  });
+
+  it("adds the commits and the days of the smaller languages to the other activity", () => {
+    const merged = listedLanguages([...twelve, other]).at(-1);
+    assert.equal(merged?.commits, 50 + 30 + 20 + 10);
+    assert.equal(merged?.other, true);
+    assert.deepEqual(Object.keys(merged?.days ?? {}).sort(), ["2026-06-10", "2026-06-11", "2026-06-12", "2026-06-30"]);
+    const shared = listedLanguages([usage("A", 9, { d: 2 }), usage("B", 8, { d: 3, e: 1 }), usage("C", 7, { d: 4 }), usage("O", 5, { d: 1 }, true)], 1).at(-1);
+    assert.deepEqual(shared?.days, { d: 1 + 3 + 4, e: 1 }, "a day shared by several languages is summed");
+  });
+
+  it("folds even a single language over the limit", () => {
+    const entries = listedLanguages([...twelve.slice(0, 10), other]);
+    assert.equal(entries.length, 10);
+    assert.equal(entries.at(-1)?.commits, 50 + 30);
+  });
+
+  it("does not change its input and drops languages without commits", () => {
+    const input = [...twelve, other, usage("Z", 0)];
+    const copy = structuredClone(input);
+    listedLanguages(input);
+    assert.deepEqual(input, copy);
+    assert.ok(!listedLanguages(input, 20).some((l) => l.name === "Z"));
+  });
+});
+
+describe("otherActivityHint", () => {
+  const text = otherActivityHint();
+
+  it("names every kind of thing the row holds, and no number, language or account", () => {
+    assert.match(text, /^Everything not counted under a language in the list/);
+    assert.match(text, /commits to less common languages or to no language at all/);
+    for (const kind of ["pull requests", "issues", "reviews", "private work"]) assert.ok(text.includes(kind), `the hint names ${kind}`);
+    assert.doesNotMatch(text, /\d/, "no number in it, so it fits any data");
+  });
+
+  it("is the same text whatever the data is", () => {
+    assert.equal(otherActivityHint(), otherActivityHint());
+  });
+});
+
+describe("hasNamedLanguage", () => {
+  const usage = (name: string, commits: number, other = false): LanguageUsage => ({ name, color: "#112233", commits, days: {}, other });
+
+  it("is true when at least one real language has commits", () => {
+    assert.equal(hasNamedLanguage([usage("A", 3), usage("Other activity", 9, true)]), true);
+  });
+
+  it("is false for a list with only the other activity, for a language without commits, and for an empty list", () => {
+    assert.equal(hasNamedLanguage([usage("Other activity", 9, true)]), false);
+    assert.equal(hasNamedLanguage([usage("A", 0), usage("Other activity", 9, true)]), false);
+    assert.equal(hasNamedLanguage([]), false);
+  });
+
+  it("has a note that names no number and no language", () => {
+    assert.match(NO_LANGUAGE_NOTE, /^No commits with language data/);
+    assert.doesNotMatch(NO_LANGUAGE_NOTE, /\d/);
+  });
+});
+
+describe("barShares", () => {
+  const usage = (commits: number, other = false): LanguageUsage => ({ name: "X", color: "#112233", commits, days: {}, other });
+
+  it("gives every row its part of the total of the list, so the bars add up to the whole track", () => {
+    const shares = barShares([usage(50), usage(25), usage(25, true)]);
+    assert.deepEqual(shares, [0.5, 0.25, 0.25]);
+    assert.equal(shares.reduce((a, b) => a + b, 0), 1);
+  });
+
+  it("is a share of the total, not of the biggest row: a row that is the biggest does not get a full bar", () => {
+    const [big] = barShares([usage(60), usage(40)]);
+    assert.equal(big, 0.6);
+  });
+
+  it("keeps a tiny row visible with the smallest share, and a row without commits at nothing", () => {
+    const shares = barShares([usage(1000), usage(1), usage(0)]);
+    assert.equal(shares[1], MIN_BAR_SHARE);
+    assert.equal(shares[2], 0);
+  });
+
+  it("does not divide by zero for an empty list or a list without commits", () => {
+    assert.deepEqual(barShares([]), []);
+    assert.deepEqual(barShares([usage(0)]), [0]);
   });
 });
