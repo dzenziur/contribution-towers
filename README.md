@@ -9,7 +9,7 @@
   <a href="https://dzenziur.github.io/contribution-towers/index.html"><img src="https://dzenziur.github.io/contribution-towers/readme.svg" alt="A 3D calendar of contribution towers with key numbers and language bars, drawn from made-up demo data"></a>
 </p>
 
-<p align="center"><sub>Made-up data, so you can see what you get. Click the picture to open the interactive page.</sub></p>
+<p align="center"><sub>Made-up data, so you can see what you get. <a href="https://dzenziur.github.io/contribution-towers/index.html">Open the live demo</a>, or click the picture.</sub></p>
 
 A small tool that runs by itself on GitHub. Once a week it reads your contributions, draws this picture and an interactive page, and publishes both on your own GitHub Pages. No server, no external service, no tracking.
 
@@ -79,7 +79,7 @@ You need Node 22.18 or newer and `make`.
 
 ```sh
 make install
-export GITHUB_TOKEN=...            # a token that can read your profile, e.g. from `gh auth token`
+export GITHUB_TOKEN=...            # a token that can read your profile, e.g. from `gh auth token` (PowerShell: $env:GITHUB_TOKEN = "...")
 make fetch LOGIN=<your-login>      # writes data/data.json
 make svg                           # writes dist/readme.svg
 make site                          # writes dist/index.html
@@ -113,7 +113,13 @@ make image-preview                 # writes dist/image-preview.html: the picture
 
 ## Status
 
-Early. Not built yet: details of private repositories. That would need a personal access token stored as a secret in your repository.
+Used so far for one real account and for the made-up demo, and checked in Chromium and on one phone. Known limits:
+
+- **Private repositories** are not shown by name or language. Showing them would need a personal access token stored as a secret in your repository. This is not built yet.
+- **Languages** are an estimate (see "Your data and privacy").
+- **Scheduled runs** are switched off by GitHub after 60 days without activity in the repository (see "Troubleshooting").
+
+Found a problem or have an idea? [Open an issue](https://github.com/dzenziur/contribution-towers/issues).
 
 ## License
 
