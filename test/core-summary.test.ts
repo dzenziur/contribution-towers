@@ -21,6 +21,22 @@ describe("statGroups", () => {
     assert.match(total.sub, /→/);
   });
 
+  it("names the first and the last day that are really in the calendar, not the dates asked for", () => {
+    // GitHub's calendar can start a day after the requested start: the label must not claim that day.
+    const data = sampleData();
+    const subOf = (days: typeof data.days): string => statGroups(data, daysInRange(days, data.activityRange.from, data.activityRange.to))[0]!.items[0]!.sub;
+    const [start, end] = subOf(data.days).split(" → ");
+    const [shortStart, shortEnd] = subOf(data.days.slice(1)).split(" → ");
+    assert.notEqual(shortStart, start, "the label starts a day later when the first day is not in the data");
+    assert.equal(shortEnd, end, "the end is unchanged");
+  });
+
+  it("falls back to the requested range when there are no days at all", () => {
+    const empty = sampleData();
+    const sub = statGroups(empty, [])[0]!.items[0]!.sub;
+    assert.match(sub, /→/);
+  });
+
   it("uses a singular unit for a run of one day and a plural otherwise", () => {
     for (const item of groups[1]!.items) {
       assert.equal(item.unit, item.value === "1" ? "day" : "days");

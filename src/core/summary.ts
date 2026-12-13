@@ -39,12 +39,15 @@ export function statGroups(data: ContributionData, rangeDays: DayCount[]): StatG
     ...(s.start && s.end ? { range: { from: s.start, to: s.end, kind: "run" as const } } : {}),
   });
   const busiest = bestDay(rangeDays);
+  // The label names the first and the last day that are really in the calendar: GitHub's calendar may start a day after the date asked for.
+  const first = rangeDays[0]?.date ?? data.activityRange.from;
+  const last = rangeDays[rangeDays.length - 1]?.date ?? data.activityRange.to;
   return [
     {
       id: "contributions",
       title: "Contributions",
       items: [
-        { name: "Total", value: String(data.recent.total), unit: "", sub: formatDateRange(data.activityRange.from, data.activityRange.to, year) },
+        { name: "Total", value: String(data.recent.total), unit: "", sub: formatDateRange(first, last, year) },
         {
           name: "Busiest day",
           value: busiest ? String(busiest.count) : "0",
