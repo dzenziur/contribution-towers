@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "description": "Builds a GitHub profile's 3D contribution graphic and summary cards with GitHub Actions.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dzenziur/contribution-towers.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.18"
