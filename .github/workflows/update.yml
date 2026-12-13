@@ -1,6 +1,11 @@
-# Fetches the owner's contribution data, builds the README image and the interactive page, and publishes
-# both to GitHub Pages: <owner>.github.io/<repository>/readme.svg and /index.html. It also builds the demo
-# (a fictional year, no token needed) and publishes it as /demo.svg and /demo.html: the project's own README shows it.
+# Builds the README image and the interactive page and publishes both to GitHub Pages:
+# <owner>.github.io/<repository>/readme.svg and /index.html.
+#
+# What they show depends on one repository variable, LIVE_DATA (Settings > Secrets and variables > Actions > Variables):
+#   - not set (the default): a fictional demo year (`make demo`). No token, no API call, no personal data. This is what
+#     the project's own repository publishes as its showcase.
+#   - LIVE_DATA = true: the real contributions of the repository owner, fetched with the built-in GITHUB_TOKEN.
+# The file names are the same in both cases, so an address that embeds the image keeps working when you switch.
 #
 # Requires, once, in the repository: Settings > Pages > Build and deployment > Source: "GitHub Actions".
 #
@@ -8,7 +13,7 @@
 # activity (GitHub Docs, "Events that trigger workflows", schedule). A push to main counts as activity and
 # also starts this workflow; if the schedule is ever disabled, re-enable it in the Actions tab.
 #
-# Data: the built-in GITHUB_TOKEN can read the owner's public contributions; private repositories show up
+# Real data: the built-in GITHUB_TOKEN can read the owner's public contributions; private repositories show up
 # only as anonymous per-day counts. Showing private repository details would need a personal token.
 name: Update
 
@@ -36,6 +41,7 @@ jobs:
     env:
       LOGIN: ${{ github.repository_owner }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      LIVE_DATA: ${{ vars.LIVE_DATA }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -43,14 +49,26 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: make install
-      - run: make fetch LOGIN="$LOGIN"
-      - run: make svg
-      - run: make site
-      - run: make demo
+      - name: Fetch the owner's contributions (LIVE_DATA = true)
+        if: vars.LIVE_DATA == 'true'
+        run: make fetch LOGIN="$LOGIN"
+      - name: Build the image and the page from the real data (LIVE_DATA = true)
+        if: vars.LIVE_DATA == 'true'
+        run: |
+          make svg
+          make site
+      - name: Build the image and the page from the fictional demo year
+        if: vars.LIVE_DATA != 'true'
+        run: make demo
       - name: Collect the published files
         run: |
           mkdir _site
-          cp dist/readme.svg dist/index.html dist/demo.svg dist/demo.html _site/
+          if [ "$LIVE_DATA" = "true" ]; then
+            cp dist/readme.svg dist/index.html _site/
+          else
+            cp dist/demo.svg _site/readme.svg
+            cp dist/demo.html _site/index.html
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
