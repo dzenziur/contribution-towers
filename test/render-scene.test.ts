@@ -4,7 +4,7 @@ import { addDays } from "../src/core/dates.ts";
 import type { DayCount } from "../src/core/data.ts";
 import { escapeXml } from "../src/render/escape.ts";
 import { heatColor, hsvToRgb, parseHex, shade, toHex } from "../src/render/color.ts";
-import { buildScene, DEFAULT_VIEW, layoutCells, PAGE_PADDING, PAGE_VIEW, PORTRAIT_MAX_WIDTH, PORTRAIT_PADDING, PORTRAIT_VIEW, weekdayOf } from "../src/render/scene.ts";
+import { boxHeight, buildScene, TOWER_MAX_HEIGHT, TOWER_MIN_PEAK, DEFAULT_VIEW, layoutCells, PAGE_PADDING, PAGE_VIEW, PORTRAIT_MAX_WIDTH, PORTRAIT_PADDING, PORTRAIT_VIEW, weekdayOf } from "../src/render/scene.ts";
 
 function consecutive(start: string, counts: number[]): DayCount[] {
   return counts.map((count, i) => ({ date: addDays(start, i), count }));
@@ -168,5 +168,63 @@ describe("the upright view", () => {
 
   it("switches at a width that suits the layout rules", () => {
     assert.ok(PORTRAIT_MAX_WIDTH >= 600 && PORTRAIT_MAX_WIDTH <= 1100);
+  });
+});
+
+describe("boxHeight", () => {
+  it("keeps an empty day a thin tile and a day with one contribution a visible tower", () => {
+    assert.equal(boxHeight(0, 56), 0.08);
+    assert.ok(boxHeight(1, 56) > 0.08 && boxHeight(1, 56) < 0.5);
+  });
+
+  it("lets the busiest day of the year reach the maximum and no day pass it", () => {
+    assert.equal(boxHeight(56, 56), TOWER_MAX_HEIGHT);
+    for (const c of [57, 100, 1000, 100000]) assert.ok(boxHeight(c, 56) <= TOWER_MAX_HEIGHT, `${c}: ${boxHeight(c, 56)}`);
+    assert.equal(boxHeight(100000, 100000), TOWER_MAX_HEIGHT);
+  });
+
+  it("is in proportion: half the contributions is half the height, a quarter is a quarter", () => {
+    assert.equal(boxHeight(28, 56), boxHeight(56, 56) / 2);
+    assert.equal(boxHeight(14, 56), boxHeight(56, 56) / 4);
+    assert.ok(Math.abs(boxHeight(37, 56) / boxHeight(56, 56) - 37 / 56) < 1e-9);
+  });
+
+  it("makes a busier day always taller than a quieter one (up to a peak of 56; in a much busier year the first few contributions share the minimum height)", () => {
+    for (const peak of [3, 18, 56]) {
+      let previous = boxHeight(0, peak);
+      for (let c = 1; c <= peak; c++) {
+        const h = boxHeight(c, peak);
+        assert.ok(h > previous, `peak ${peak}: ${c} is taller than ${c - 1}`);
+        previous = h;
+      }
+    }
+  });
+
+  it("does not stretch a calm year: below the floor the peak is taken as the floor", () => {
+    assert.equal(boxHeight(3, 3), boxHeight(3, TOWER_MIN_PEAK));
+    assert.ok(boxHeight(3, 3) < TOWER_MAX_HEIGHT / 4, "a day with 3 contributions in a calm year stays a low tower");
+  });
+});
+
+describe("buildScene tower heights", () => {
+  /** How far the top face of the first day's tower rises above its own foot, in screen units: the tower's height as drawn. */
+  const heightOfFirst = (counts: number[]): number => {
+    const days: DayCount[] = counts.map((count, i) => ({ date: addDays("2026-01-04", i), count }));
+    const cells = layoutCells(days);
+    const flat = buildScene(cells.map((c) => ({ ...c, count: 0 })), PAGE_VIEW, () => [200, 200, 200]);
+    const scene = buildScene(cells, PAGE_VIEW, () => [200, 200, 200]);
+    const topY = (s: typeof scene): number => {
+      const face = s.boxes.find((b) => b.index === 0)!.faces.find((f) => f.kind === 0)!;
+      return Math.min(...face.points.split(" ").map((p) => Number(p.split(",")[1])));
+    };
+    return topY(flat) - topY(scene);
+  };
+
+  it("draws the busiest day of any year at the same height, however many contributions it has", () => {
+    assert.ok(Math.abs(heightOfFirst([56]) - heightOfFirst([5000])) < 0.01);
+  });
+
+  it("draws a day lower when its year has a busier day", () => {
+    assert.ok(heightOfFirst([30, 90]) < heightOfFirst([30]), "30 is the peak alone, but only a third of the peak next to 90");
   });
 });

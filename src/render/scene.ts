@@ -93,9 +93,28 @@ export function layoutCells(days: DayCount[]): Cell[] {
   }));
 }
 
-/** Height of a day's box in grid cells. An empty day is a thin tile. */
-export function boxHeight(count: number): number {
-  return count === 0 ? 0.08 : 0.14 + count * 0.286;
+/** Height, in grid cells, of the busiest day's tower of a year: the most any tower can reach. */
+export const TOWER_MAX_HEIGHT = 10.9;
+/** The lowest a day with contributions is drawn, so a single contribution still stands above the flat tile of an empty day. */
+export const TOWER_MIN_HEIGHT = 0.2;
+/** A year whose busiest day is quieter than this is drawn as if it had this peak, so a calm year does not get skyscrapers. */
+export const TOWER_MIN_PEAK = 18;
+
+/**
+ * Height of a day's box in grid cells. An empty day is a thin tile.
+ * The height is in proportion to the contributions, measured against the busiest day of the year: that day reaches
+ * `maxHeight` (by default `TOWER_MAX_HEIGHT`; `fitMaxHeight` in clearance.ts lowers it so that no tower reaches a card) and no tower
+ * is taller, and a day with half the contributions is half as tall. The same count can look different in another year (it depends on that year's peak), which
+ * is the point of drawing a year to scale.
+ */
+export function boxHeight(count: number, peak: number, maxHeight: number = TOWER_MAX_HEIGHT): number {
+  if (count <= 0) return 0.08;
+  return Math.max(TOWER_MIN_HEIGHT, maxHeight * towerShare(count, peak));
+}
+
+/** The part of the maximum height a day with `count` contributions gets: 1 for the busiest day of the year (or of a calm year's floor). */
+export function towerShare(count: number, peak: number): number {
+  return Math.min(1, count / Math.max(peak, TOWER_MIN_PEAK));
 }
 
 export interface SceneFace {
@@ -113,6 +132,11 @@ export interface SceneBox {
   /** Index of the cell in the input list. */
   index: number;
   faces: SceneFace[];
+  /** Horizontal extent of the tower's outline, in the units of the points; it does not depend on the height. */
+  left: number;
+  right: number;
+  /** Where the back corner of the tower's foot is on the screen (the smallest y of its base). The top of a tower of height h is h * cos(elev) * scale higher than this. */
+  foot: number;
 }
 
 export interface Scene {
@@ -131,7 +155,7 @@ export interface Scene {
 const fix = (n: number): string => n.toFixed(1);
 
 /** Builds one frame. `colorOf` gives the base color of a cell; shading is applied here. */
-export function buildScene(cells: Cell[], view: View, colorOf: (cell: Cell, index: number) => Rgb): Scene {
+export function buildScene(cells: Cell[], view: View, colorOf: (cell: Cell, index: number) => Rgb, maxHeight: number = TOWER_MAX_HEIGHT): Scene {
   const { yaw, elev, scale } = view;
   const ca = Math.cos(yaw), sa = Math.sin(yaw), ce = Math.cos(elev), se = Math.sin(elev);
   const weeks = cells.reduce((max, c) => Math.max(max, c.week + 1), 0);
@@ -181,11 +205,12 @@ export function buildScene(cells: Cell[], view: View, colorOf: (cell: Cell, inde
     .map((cell, index) => ({ cell, index, depth: (cell.week + 0.5 - cx) * sa + (cell.weekday + 0.5 - cy) * ca }))
     .sort((p, q) => p.depth - q.depth); // larger depth is closer to the viewer, drawn later
 
+  const peak = cells.reduce((m, c) => Math.max(m, c.count), 0);
   const boxes: SceneBox[] = order.map(({ cell, index }) => {
     const base = colorOf(cell, index);
     const x0 = cell.week + a - cx, x1 = cell.week + 1 - a - cx;
     const y0 = cell.weekday + a - cy, y1 = cell.weekday + 1 - a - cy;
-    const h = boxHeight(cell.count);
+    const h = boxHeight(cell.count, peak, maxHeight);
     const faces: SceneFace[] = [];
     FACES.forEach((f, kind) => {
       const nry = f.n[0] * sa + f.n[1] * ca; // normal after rotation, component toward the viewer
@@ -196,7 +221,9 @@ export function buildScene(cells: Cell[], view: View, colorOf: (cell: Cell, inde
       const pts = f.v.map(([fx, fy, fz]) => project(fx ? x1 : x0, fy ? y1 : y0, fz ? h : 0));
       faces.push({ kind, points: pointList(pts), light, fill: toHex(shade(base, light)) });
     });
-    return { index, faces };
+    // The foot of the tower without moving the bounds: the four corners of its base, seen from the view.
+    const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([bx, by]) => [(bx! * ca - by! * sa) * scale, (bx! * sa + by! * ca) * se * scale] as const);
+    return { index, faces, left: Math.min(...corners.map((p) => p[0])), right: Math.max(...corners.map((p) => p[0])), foot: Math.min(...corners.map((p) => p[1])) };
   });
 
   if (!Number.isFinite(bounds.minX)) {
