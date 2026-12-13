@@ -3,6 +3,8 @@
 //   node src/cli.ts svg [--data data/data.json] [--out dist/readme.svg]     the image for a profile README
 //   node src/cli.ts site [--data data/data.json] [--out dist/index.html]    the interactive page
 //   node src/cli.ts preview [--page dist/index.html] [--out dist/preview.html]    the page in phone and tablet frames, light and dark
+//   node src/cli.ts demo [--out data/demo.json]    a fictional year of activity to try the page and the image on (no token needed)
+//   node src/cli.ts image-preview [--svg dist/readme.svg] [--out dist/image-preview.html]    the README image with a Replay button, light and dark
 // The token comes from the GITHUB_TOKEN environment variable; it is never read from a file or an argument,
 // so it cannot end up in shell history or in the repository.
 
@@ -11,10 +13,12 @@ import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import type { ContributionData } from "./core/data.ts";
 import { DATA_VERSION } from "./core/data.ts";
+import { demoData } from "./core/demo.ts";
+import { loopMs, README_LOOP } from "./render/intro.ts";
 import { createClient } from "./github/client.ts";
 import { fetchContributionData } from "./github/fetch-data.ts";
 import { bundleSite } from "./build/bundle.ts";
-import { renderPreview } from "./build/preview.ts";
+import { renderImagePreview, renderPreview } from "./build/preview.ts";
 import { renderSitePage } from "./build/site-page.ts";
 import { MAX_SVG_BYTES, renderReadmeSvg } from "./render/readme-svg.ts";
 
@@ -22,7 +26,9 @@ const USAGE = `Usage:
   node src/cli.ts fetch <login> [--out data/data.json]
   node src/cli.ts svg [--data data/data.json] [--out dist/readme.svg]
   node src/cli.ts site [--data data/data.json] [--out dist/index.html]
-  node src/cli.ts preview [--page dist/index.html] [--out dist/preview.html]`;
+  node src/cli.ts preview [--page dist/index.html] [--out dist/preview.html]
+  node src/cli.ts demo [--out data/demo.json]
+  node src/cli.ts image-preview [--svg dist/readme.svg] [--out dist/image-preview.html]`;
 
 async function writeOutput(path: string, content: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -47,7 +53,7 @@ async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { out: { type: "string" }, data: { type: "string", default: "data/data.json" }, page: { type: "string", default: "dist/index.html" } },
+    options: { out: { type: "string" }, data: { type: "string", default: "data/data.json" }, page: { type: "string", default: "dist/index.html" }, svg: { type: "string", default: "dist/readme.svg" } },
   });
   const [command, login] = positionals;
 
@@ -94,6 +100,28 @@ async function main(argv: string[]): Promise<number> {
       throw new Error(`Cannot read ${values.page}. Run the site command first.`);
     }
     const html = renderPreview(page);
+    await writeOutput(out, html);
+    console.log(`Wrote ${out}: ${Buffer.byteLength(html)} bytes.`);
+    return 0;
+  }
+
+  if (command === "demo") {
+    const out = values.out ?? "data/demo.json";
+    const data = demoData(new Date());
+    await writeOutput(out, `${JSON.stringify(data)}\n`);
+    console.log(`Wrote ${out}: a fictional year, ${data.recent.total} contributions from ${data.activityRange.from} to ${data.activityRange.to}.`);
+    return 0;
+  }
+
+  if (command === "image-preview") {
+    const out = values.out ?? "dist/image-preview.html";
+    let svg: string;
+    try {
+      svg = await readFile(values.svg, "utf-8");
+    } catch {
+      throw new Error(`Cannot read ${values.svg}. Run the svg command first.`);
+    }
+    const html = renderImagePreview(svg, Math.ceil(loopMs(README_LOOP) / 1000));
     await writeOutput(out, html);
     console.log(`Wrote ${out}: ${Buffer.byteLength(html)} bytes.`);
     return 0;
