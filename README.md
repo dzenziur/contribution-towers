@@ -22,7 +22,7 @@ It is a small tool that runs by itself on GitHub. Once a week it reads your cont
 
 ## Get it for your profile
 
-You need a GitHub account and a public repository of your own that holds this code. It costs nothing: GitHub Pages is free for public repositories ([GitHub Docs](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)), and so are the standard GitHub Actions runners ([GitHub Docs](https://docs.github.com/en/billing/managing-billing-for-your-products/about-billing-for-github-actions)). A license will be added later; until then all rights are reserved.
+You need a GitHub account and a public repository of your own that holds this code. It costs nothing: GitHub Pages is free for public repositories ([GitHub Docs](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)), and so are the standard GitHub Actions runners ([GitHub Docs](https://docs.github.com/en/billing/managing-billing-for-your-products/about-billing-for-github-actions)). The code is under the MIT license, so you are free to copy and change it.
 
 First get your own copy, in one of two ways:
 
@@ -100,6 +100,10 @@ make image-preview                 # writes dist/image-preview.html: the README 
 
 ## Status
 
-Early. The steps above work for a copy of this repository. There is no license yet, so by default all rights are reserved.
+Early. The steps above work for a copy of this repository.
 
 Not built yet: details of private repositories. Today you see your public contributions, plus your private activity as anonymous per-day counts. Showing more would need a personal access token stored as a secret in your repository.
+
+## License
+
+[MIT](LICENSE). Keep the `LICENSE` file when you copy the project.
