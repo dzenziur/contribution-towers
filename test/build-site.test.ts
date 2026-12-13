@@ -43,6 +43,15 @@ describe("renderSitePage", () => {
     assert.match(html, new RegExp(`<h1>${data.login}'s Contribution Towers</h1>`));
     assert.match(html, /Updated [A-Z][a-z]{2} \d{1,2}, \d{4}/);
     assert.ok(html.includes(`<a href="https://github.com/${data.login}">${data.login} on GitHub</a>`));
+    assert.ok(!html.includes("Demo: fictional data"), "real data is not labelled as a demo");
+  });
+
+  it("labels the demo as fictional and does not link to an account that does not exist", async () => {
+    const { demoData } = await import("../src/core/demo.ts");
+    const html = renderSitePage(demoData(new Date("2026-12-13T09:00:00Z")), "");
+    assert.match(html, /Updated [A-Z][a-z]{2} \d{1,2}, \d{4} · Demo: fictional data, no real account/);
+    assert.ok(!html.includes("https://github.com/octo-example"), "no link to the demo login");
+    assert.ok(!html.includes(" on GitHub</a>"), "no profile link at all");
   });
 
   it("keeps the help text behind a question mark button and no data note in the page footer", () => {

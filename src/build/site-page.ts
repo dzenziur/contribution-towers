@@ -130,6 +130,10 @@ export function renderSitePage(data: ContributionData, script: string): string {
   const login = escapeXml(data.login);
   const title = `${login}'s Contribution Towers`;
   const updated = formatDate(data.generatedAt.slice(0, 10), true);
+  // The demo year is fictional: no link to an account (there is none), and a plain word that the data is made up.
+  const footerText = data.demo
+    ? `Updated ${updated} · Demo: fictional data, no real account`
+    : `Updated ${updated} · <a href="https://github.com/${encodeURIComponent(data.login)}">${login} on GitHub</a>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -184,7 +188,7 @@ export function renderSitePage(data: ContributionData, script: string): string {
     </div>
   </div>
   <footer class="foot">
-    <span>Updated ${updated} · <a href="https://github.com/${encodeURIComponent(data.login)}">${login} on GitHub</a></span>
+    <span>${footerText}</span>
   </footer>
 </main>
 <script type="application/json" id="data">${jsonForScript(data)}</script>
