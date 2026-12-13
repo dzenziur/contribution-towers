@@ -47,6 +47,8 @@ export interface RepositoryActivity {
 export interface ContributionData {
   version: typeof DATA_VERSION;
   login: string;
+  /** True only for the fictional demo year (`demoData`): the page then says so and does not link to a GitHub account. Absent in fetched data. */
+  demo?: true;
   /** ISO 8601 timestamp of the fetch. */
   generatedAt: string;
   /** Every day of `activityRange` with its count, ascending and without duplicates. */

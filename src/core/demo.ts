@@ -118,6 +118,7 @@ export function demoData(now: Date): ContributionData {
   return {
     version: DATA_VERSION,
     login: DEMO_LOGIN,
+    demo: true,
     generatedAt: `${today}T12:00:00.000Z`,
     days,
     activityRange: { from: days[0]!.date, to: today },

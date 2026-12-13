@@ -26,6 +26,10 @@ describe("demoData", () => {
     assert.notDeepEqual(demoData(new Date("2026-12-14T09:00:00Z")).days.map((d) => d.count), data.days.map((d) => d.count));
   });
 
+  it("is marked as a demo, so the page can say so; fetched data never is", () => {
+    assert.equal(data.demo, true);
+  });
+
   it("is made up: a fictional login and no real repository names", () => {
     assert.equal(data.login, DEMO_LOGIN);
     for (const repo of data.repositories) assert.ok(repo.name === null || repo.name.startsWith(`${DEMO_LOGIN}/`));
