@@ -49,7 +49,13 @@ describe("renderSitePage", () => {
     const html = renderSitePage(sampleData(), "");
     assert.match(html, /<button id="help"[^>]*aria-expanded="false"/);
     assert.match(html, /<div id="helptext"[^>]* hidden>/);
-    assert.ok(html.includes("shown only as a number"));
+    const help = html.slice(html.indexOf('<div id="helptext"'), html.indexOf('<div id="layout">'));
+    assert.ok(help.includes("GitHub shows only a number"), "private contributions are explained");
+    assert.match(help, /“Other activity” is the rest: commits to less common languages or to no language at all, and the other contributions GitHub counts, such as pull requests, issues, reviews and private work/, "Other activity is described in general terms, with each kind named");
+    assert.doesNotMatch(help, /\d+ (smaller|more) languages/, "the help names no number from any data");
+    assert.ok(help.includes("the same twelve months as the calendar"), "the runs and totals share the calendar's period");
+    assert.ok(help.includes("arrow keys") && help.includes("three tabs"), "keyboard and phone tabs are explained");
+    assert.match(html, /\.langnote\{/, "the note for an account without language data is styled");
     assert.match(html, /<div id="helptext"[\s\S]*Each tower is one day[\s\S]*<div id="layout">/, "what the page is lives in the help");
     assert.ok(!/<p class="sub"/.test(html), "no explanation line under the title");
     assert.ok(!html.includes('class="note"'), "the note lives in the help, not under the calendar");

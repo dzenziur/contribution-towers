@@ -79,6 +79,7 @@ button:hover{background:rgba(128,128,128,.12)}
 .step{width:16.5px;height:16.5px;border-radius:3px}
 #langpanel{grid-area:3/1;align-self:end;justify-self:start;pointer-events:auto;width:290px;padding:18px 20px}
 #langs{display:grid;grid-template-columns:1fr;gap:2px}
+.langnote{margin:0 0 8px;font-size:13px;line-height:1.35;color:var(--muted)}
 button.lang{display:grid;grid-template-columns:14px 1fr auto;gap:3px 8px;align-items:center;text-align:left;width:100%;font-size:14px}
 button.lang[aria-pressed="true"]{border-color:var(--fg);background:rgba(128,128,128,.15)}
 .swatch{width:12px;height:12px;border-radius:3px}
@@ -151,14 +152,17 @@ export function renderSitePage(data: ContributionData, script: string): string {
         <h2>What you can do</h2>
         <ul>
           <li>Hover a day for details; click it to keep it open (click it again or press Esc to clear).</li>
+          <li>With the keyboard, move between days with the arrow keys and press Enter to keep one open.</li>
           <li>Click a language to light up the days it appears on.</li>
           <li>Hover or click Busiest day, Longest run or Current run to highlight those days.</li>
+          <li>On a phone, the three tabs in the lower left open Contributions, Runs and Languages.</li>
         </ul>
         <h2>About the data</h2>
         <ul>
           <li>Contributions are what GitHub counts on its calendar, such as commits, pull requests, issues, reviews and discussions.</li>
-          <li>Contributions to private repositories are counted but shown only as a number, so they appear under “Other activity”.</li>
-          <li>Languages are estimated from repository language shares.</li>
+          <li>All numbers, including the runs, cover the same twelve months as the calendar.</li>
+          <li>Contributions to private repositories are counted, but GitHub shows only a number for them.</li>
+          <li>Languages are estimated from the language shares of each repository. “Other activity” is the rest: commits to less common languages or to no language at all, and the other contributions GitHub counts, such as pull requests, issues, reviews and private work.</li>
         </ul>
       </div>
     </div>

@@ -21,7 +21,7 @@ export interface DayLanguage {
 
 /**
  * The languages of a day, the biggest share first, then what the calendar counted beyond them ("Other activity":
- * issues, pull requests, private work). A language with less than half a commit on that day is left out.
+ * whatever is not a language). A language with less than half a commit on that day is left out.
  */
 export function dayLanguages(languages: LanguageUsage[], date: string, max = MAX_DAY_LANGUAGES): DayLanguage[] {
   const named = languages
