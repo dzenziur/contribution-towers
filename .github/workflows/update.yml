@@ -1,5 +1,6 @@
 # Fetches the owner's contribution data, builds the README image and the interactive page, and publishes
-# both to GitHub Pages: <owner>.github.io/<repository>/readme.svg and /index.html.
+# both to GitHub Pages: <owner>.github.io/<repository>/readme.svg and /index.html. It also builds the demo
+# (a fictional year, no token needed) and publishes it as /demo.svg and /demo.html: the project's own README shows it.
 #
 # Requires, once, in the repository: Settings > Pages > Build and deployment > Source: "GitHub Actions".
 #
@@ -45,10 +46,11 @@ jobs:
       - run: make fetch LOGIN="$LOGIN"
       - run: make svg
       - run: make site
+      - run: make demo
       - name: Collect the published files
         run: |
           mkdir _site
-          cp dist/readme.svg dist/index.html _site/
+          cp dist/readme.svg dist/index.html dist/demo.svg dist/demo.html _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
