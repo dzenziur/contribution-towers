@@ -65,3 +65,83 @@ figcaption{margin-top:8px;text-align:center;color:#555}
 </html>
 `;
 }
+
+// ---- A page for looking at the README image ----
+
+/** The image with the dark rules switched off, so it is light whatever the system theme is. */
+export function forceLight(svg: string): string {
+  return svg.replaceAll("@media (prefers-color-scheme:dark){", "@media not all{");
+}
+
+/** The image with the dark rules always on. */
+export function forceDarkImage(svg: string): string {
+  return svg.replaceAll("@media (prefers-color-scheme:dark){", "@media all{");
+}
+
+const toDataUrl = (svg: string): string => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+
+/**
+ * A page that shows the README image the way GitHub does, as an `<img>`, on a light and on a dark background, each with a
+ * Replay button (a new `<img>` starts the animation again) and a clock. `seconds` is the length of the whole animation.
+ */
+export function renderImagePreview(svg: string, seconds: number): string {
+  const panels = [
+    { id: "light", title: "Light theme", bg: "#ffffff", fg: "#1f2328", src: toDataUrl(forceLight(svg)) },
+    { id: "dark", title: "Dark theme", bg: "#0d1117", fg: "#e6edf3", src: toDataUrl(forceDarkImage(svg)) },
+  ];
+  const blocks = panels
+    .map(
+      (p) =>
+        `<section style="background:${p.bg};color:${p.fg}"><h2>${p.title}</h2>` +
+        `<div class="stage" id="${p.id}"></div>` +
+        `<p><button data-target="${p.id}">Replay</button> <span class="clock" id="${p.id}-clock"></span></p></section>`,
+    )
+    .join("");
+  const sources = JSON.stringify(Object.fromEntries(panels.map((p) => [p.id, p.src]))).replaceAll("<", "\\u003c");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preview of the README image</title>
+<style>
+body{margin:0;padding:24px;background:#d8dde3;font:14px system-ui,sans-serif;color:#333}
+h1{font-size:18px;margin:0 0 6px}
+.hint{max-width:880px;margin:0 0 20px;line-height:1.5}
+section{max-width:880px;padding:16px 20px 12px;margin:0 0 24px;border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+h2{font-size:15px;margin:0 0 8px}
+.stage img{display:block;width:100%;max-width:880px;height:auto}
+button{font:inherit;padding:5px 14px;cursor:pointer}
+.clock{margin-left:10px;font-variant-numeric:tabular-nums;opacity:.8}
+</style>
+</head>
+<body>
+<h1>Preview of the README image</h1>
+<p class="hint">The picture is shown as an image, the way GitHub shows it in a README (no scripts, no hover). It plays about ${seconds} seconds: an empty
+calendar, the towers rise one after another, they stay, fade out, and again, three plays in all; the last play stays. Press Replay to watch it from the start.
+Turn on "reduce motion" in your system to see the still version.</p>
+${blocks}
+<script>
+const SOURCES = ${sources};
+const SECONDS = ${seconds};
+function play(id) {
+  const stage = document.getElementById(id);
+  const img = new Image();
+  img.alt = "Contribution calendar";
+  img.src = SOURCES[id];
+  stage.replaceChildren(img);
+  const clock = document.getElementById(id + "-clock");
+  const started = performance.now();
+  clearInterval(stage._timer);
+  stage._timer = setInterval(() => {
+    const t = (performance.now() - started) / 1000;
+    clock.textContent = t.toFixed(1) + " s" + (t >= SECONDS ? " (done, it stays still)" : "");
+    if (t >= SECONDS) clearInterval(stage._timer);
+  }, 100);
+}
+for (const id of Object.keys(SOURCES)) play(id);
+document.querySelectorAll("button[data-target]").forEach((b) => b.addEventListener("click", () => play(b.dataset.target)));
+</script>
+</body>
+</html>
+`;
+}
